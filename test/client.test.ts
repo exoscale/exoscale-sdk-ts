@@ -21,6 +21,23 @@ function mockFetch(
   }
 }
 
+// mockFetchSequence answers with each response in turn (the last one repeats).
+function mockFetchSequence(
+  responses: Array<{ status: number; body: string }>,
+  captured: Captured[],
+) {
+  let calls = 0
+  return async (url: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    captured.push({ url: String(url), init: init ?? {} })
+    const r = responses[Math.min(calls, responses.length - 1)]
+    calls++
+    return new Response(r.body, {
+      status: r.status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }
+}
+
 function core(fetchImpl: typeof fetch): ClientCore {
   return new ClientCore({
     apiKey: 'key',
@@ -29,6 +46,30 @@ function core(fetchImpl: typeof fetch): ClientCore {
     userAgent: 'test-agent',
     fetchImpl,
   })
+}
+
+// expectAnonymousRetry checks the anonymous operations behavior with
+// configured credentials: the request is signed first, and when the API
+// rejects the credentials (401 or 403), it is retried once without the
+// Authorization header.
+async function expectAnonymousRetry(reject: number) {
+  const captured: Captured[] = []
+  const c = core(
+    mockFetchSequence(
+      [
+        { status: reject, body: '{"message":"credentials rejected"}' },
+        { status: 200, body: '{"zones":[]}' },
+      ],
+      captured,
+    ),
+  )
+  const zones = await c.request('GET', '/zone', { anonymous: true })
+  expect(zones).toEqual({ zones: [] })
+  expect(captured).toHaveLength(2)
+  expect((captured[0].init.headers as Record<string, string>)['Authorization']).toMatch(
+    /^EXO2-HMAC-SHA256 /,
+  )
+  expect((captured[1].init.headers as Record<string, string>)['Authorization']).toBeUndefined()
 }
 
 describe('ClientCore.request', () => {
@@ -87,37 +128,63 @@ describe('ClientCore.request', () => {
     expect(headers['Authorization']).toMatch(/^EXO2-HMAC-SHA256 /)
   })
 
-  it('skips auth when skipAuth is set', async () => {
-    const captured: Captured[] = []
-    const c = core(mockFetch(200, '{"zones":[]}', captured))
-    await c.request('GET', '/zone', { skipAuth: true })
-    const headers = captured[0].init.headers as Record<string, string>
-    expect(headers['Authorization']).toBeUndefined()
-  })
-
-  it('sends the authHeader even on skipAuth requests', async () => {
+  it('sends anonymous operations unsigned without credentials', async () => {
     const captured: Captured[] = []
     const c = new ClientCore({
       endpoint: 'https://api-ch-gva-2.exoscale.com/v2',
       userAgent: 'test-agent',
       fetchImpl: mockFetch(200, '{"zones":[]}', captured),
+    })
+    await c.request('GET', '/zone', { anonymous: true })
+    const headers = captured[0].init.headers as Record<string, string>
+    expect(headers['Authorization']).toBeUndefined()
+    expect(captured).toHaveLength(1)
+  })
+
+  it('signs anonymous operations first and retries unsigned on 401', async () => {
+    await expectAnonymousRetry(401)
+  })
+
+  it('signs anonymous operations first and retries unsigned on 403', async () => {
+    await expectAnonymousRetry(403)
+  })
+
+  it('retries an anonymous operation with a custom authHeader unsigned', async () => {
+    const captured: Captured[] = []
+    const c = new ClientCore({
+      endpoint: 'https://api-ch-gva-2.exoscale.com/v2',
+      userAgent: 'test-agent',
+      fetchImpl: mockFetchSequence(
+        [
+          { status: 403, body: '{"message":"forbidden"}' },
+          { status: 200, body: '{"zones":[]}' },
+        ],
+        captured,
+      ),
       authHeader: () => 'token-123',
     })
-    await c.request('GET', '/zone', { skipAuth: true })
-    const headers = captured[0].init.headers as Record<string, string>
-    expect(headers['Authorization']).toBe('token-123')
+    await c.request('GET', '/zone', { anonymous: true })
+    expect((captured[0].init.headers as Record<string, string>)['Authorization']).toBe('token-123')
+    expect((captured[1].init.headers as Record<string, string>)['Authorization']).toBeUndefined()
   })
 
-  it('does not require credentials for skipAuth requests', async () => {
+  it('does not retry an anonymous operation on other error statuses', async () => {
     const captured: Captured[] = []
-    const c = new ClientCore({
-      endpoint: 'https://api-ch-gva-2.exoscale.com/v2',
-      userAgent: 'test-agent',
-      fetchImpl: mockFetch(200, '{"zones":[]}', captured),
-    })
-    await c.request('GET', '/zone', { skipAuth: true })
-    const headers = captured[0].init.headers as Record<string, string>
-    expect(headers['Authorization']).toBeUndefined()
+    const c = core(mockFetch(500, '{"message":"boom"}', captured))
+    await expect(c.request('GET', '/zone', { anonymous: true })).rejects.toThrow(
+      'Internal Server Error',
+    )
+    expect(captured).toHaveLength(1)
+  })
+
+  it('does not retry an anonymous operation when the signed request succeeds', async () => {
+    const captured: Captured[] = []
+    const c = core(mockFetch(200, '{"zones":[]}', captured))
+    await c.request('GET', '/zone', { anonymous: true })
+    expect((captured[0].init.headers as Record<string, string>)['Authorization']).toMatch(
+      /^EXO2-HMAC-SHA256 /,
+    )
+    expect(captured).toHaveLength(1)
   })
 
   it('sends a static authHeader value verbatim, without credentials', async () => {

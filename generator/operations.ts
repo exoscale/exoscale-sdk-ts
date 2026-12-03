@@ -435,7 +435,7 @@ function renderOperation(
   if (bodyToWire !== null) opts.push('body')
   if (queryParams.length > 0) opts.push('query')
   if (resp.decode !== null) opts.push(`decode: ${resp.decode}`)
-  if (op.operationId === 'list-zones') opts.push('skipAuth: true')
+  if (op.anonymous) opts.push('anonymous: true')
   const optsStr = opts.length > 0 ? `, { ${opts.join(', ')} }` : ''
   lines.push(`    return this.core.request('${op.method.toUpperCase()}', ${pathVar}${optsStr})`)
 

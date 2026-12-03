@@ -26,11 +26,12 @@ export interface RequestOptions {
   /** Decodes the parsed JSON response into the returned type. */
   decode?: (w: any) => any
   /**
-   * When true, credentials are not required: without a custom authHeader the
-   * request is sent anonymously (no signing, no missing-credentials error).
-   * A configured authHeader is still sent (list-zones).
+   * When true, the operation is also available without credentials (marked
+   * with an empty security requirement in the OpenAPI spec). Credentials
+   * are not required in that case, and when the API rejects them (HTTP 401
+   * or 403), the request is retried once without the Authorization header.
    */
-  skipAuth?: boolean
+  anonymous?: boolean
 }
 
 /**
@@ -53,7 +54,7 @@ export class ClientCore {
   }
 
   async request<T = any>(method: string, path: string, reqOpts: RequestOptions = {}): Promise<T> {
-    const { body, query, decode, skipAuth } = reqOpts
+    const { body, query, decode, anonymous } = reqOpts
     const bodyStr = body === undefined ? '' : JSON.stringify(body)
     const qs = buildQueryString(query)
     const url = this.opts.endpoint + path + (qs !== '' ? `?${qs}` : '')
@@ -67,23 +68,20 @@ export class ClientCore {
     const headers: Record<string, string> = {}
     if (isNode()) headers['User-Agent'] = this.opts.userAgent
     if (body !== undefined) headers['Content-Type'] = 'application/json'
-    // A custom auth header applies to every request — including skipAuth
-    // ones — so an authenticated client keeps sending its credentials on
-    // endpoints that also allow anonymous access. skipAuth only relaxes the
-    // requirement: without a custom header the request goes out anonymously.
+    // A custom auth header applies to every request, so an authenticated
+    // client keeps sending its credentials on endpoints that also allow
+    // anonymous access.
     const custom =
       this.opts.authHeader === undefined
         ? undefined
         : typeof this.opts.authHeader === 'function'
           ? this.opts.authHeader()
           : this.opts.authHeader
+    let authHeader: string | undefined
     if (custom !== undefined) {
-      headers['Authorization'] = custom
-    } else if (!skipAuth) {
-      if (this.opts.apiKey === undefined || this.opts.apiSecret === undefined) {
-        throw new Error('missing API credentials: apiKey and apiSecret are required')
-      }
-      headers['Authorization'] = signRequest({
+      authHeader = custom
+    } else if (this.opts.apiKey !== undefined && this.opts.apiSecret !== undefined) {
+      authHeader = signRequest({
         method,
         path: wirePath,
         body: bodyStr,
@@ -92,14 +90,32 @@ export class ClientCore {
         apiSecret: this.opts.apiSecret,
         expires: Math.floor(Date.now() / 1000) + 600,
       })
+    } else if (!anonymous) {
+      throw new Error('missing API credentials: apiKey and apiSecret are required')
     }
+    if (authHeader !== undefined) headers['Authorization'] = authHeader
 
     const fetchImpl = this.opts.fetchImpl ?? fetch
-    const resp = await fetchImpl(url, {
+    let resp = await fetchImpl(url, {
       method,
       headers,
       body: body !== undefined ? bodyStr : undefined,
     })
+
+    // An operation available without credentials is retried once, without
+    // the Authorization header, when the API rejects the credentials
+    // (401 or 403): the caller may lack access rights to it, but the public
+    // data it exposes is still served.
+    if (anonymous && authHeader !== undefined && (resp.status === 401 || resp.status === 403)) {
+      await resp.text() // discard the rejected response
+      const retryHeaders = { ...headers }
+      delete retryHeaders['Authorization']
+      resp = await fetchImpl(url, {
+        method,
+        headers: retryHeaders,
+        body: body !== undefined ? bodyStr : undefined,
+      })
+    }
 
     if (resp.status >= 400 && resp.status <= 599) {
       throw await toAPIError(resp)

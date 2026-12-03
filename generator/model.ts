@@ -39,6 +39,9 @@ export interface Operation {
   requestBody?: JSON // application/json body schema
   response200?: JSON // application/json 200 schema
   has200Content: boolean
+  // anonymous is true when the spec marks the operation with an empty
+  // security requirement: it is also available without credentials.
+  anonymous: boolean
 }
 
 export interface Spec {
@@ -241,6 +244,9 @@ function parseOperation(
     requestBody,
     response200,
     has200Content,
+    // An empty security requirement is present (opting the operation out of
+    // the global security), as opposed to absent (inheriting them).
+    anonymous: Array.isArray(op.security) && op.security.length === 0,
   }
 }
 

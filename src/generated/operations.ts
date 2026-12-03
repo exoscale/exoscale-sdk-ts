@@ -11505,7 +11505,10 @@ export abstract class GeneratedExoscaleClient {
    * @see https://www.exoscale.com/pricing/ Read more
    */
   listInstanceTypes(): Promise<ListInstanceTypesResponse> {
-    return this.core.request('GET', '/instance-type', { decode: fromWireListInstanceTypesResponse })
+    return this.core.request('GET', '/instance-type', {
+      decode: fromWireListInstanceTypesResponse,
+      anonymous: true,
+    })
   }
 
   /**
@@ -11739,7 +11742,11 @@ export abstract class GeneratedExoscaleClient {
     const query: Record<string, string> = {}
     if (params?.family !== undefined) query['family'] = params?.family
     if (params?.visibility !== undefined) query['visibility'] = params?.visibility
-    return this.core.request('GET', '/template', { query, decode: fromWireListTemplatesResponse })
+    return this.core.request('GET', '/template', {
+      query,
+      decode: fromWireListTemplatesResponse,
+      anonymous: true,
+    })
   }
 
   /**
@@ -11776,7 +11783,7 @@ export abstract class GeneratedExoscaleClient {
    * @see https://www.exoscale.com/datacenters/ Read more
    */
   listZones(): Promise<ListZonesResponse> {
-    return this.core.request('GET', '/zone', { decode: fromWireListZonesResponse, skipAuth: true })
+    return this.core.request('GET', '/zone', { decode: fromWireListZonesResponse, anonymous: true })
   }
 
   /**

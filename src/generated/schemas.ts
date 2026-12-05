@@ -10645,9 +10645,13 @@ export interface InstanceVpcSubnets {
    */
   id?: string
   /**
-   * Instance Subnet ipv4 address
+   * Instance Subnet ipv4 address, empty string if the subnet has no IPv4 block
    */
   ipv4?: string
+  /**
+   * [BETA] Instance Subnet ipv6 address, empty string if the subnet has no IPv6 block
+   */
+  ipv6?: string
   /**
    * VPC subnet name
    */
@@ -10659,6 +10663,7 @@ export function toWireInstanceVpcSubnets(v: InstanceVpcSubnets): Record<string, 
   const o: Record<string, unknown> = {}
   if (v.id !== undefined) o['id'] = v.id
   if (v.ipv4 !== undefined) o['ipv4'] = v.ipv4
+  if (v.ipv6 !== undefined) o['ipv6'] = v.ipv6
   if (v.name !== undefined) o['name'] = v.name
   return o
 }
@@ -10668,6 +10673,7 @@ export function fromWireInstanceVpcSubnets(w: any): InstanceVpcSubnets {
   const v = {} as InstanceVpcSubnets
   if (w['id'] !== undefined) v.id = w['id']
   if (w['ipv4'] !== undefined) v.ipv4 = w['ipv4']
+  if (w['ipv6'] !== undefined) v.ipv6 = w['ipv6']
   if (w['name'] !== undefined) v.name = w['name']
   return v
 }
@@ -12484,6 +12490,63 @@ export function fromWireJSONSchemaGrafana(w: any): JSONSchemaGrafana {
 }
 
 /**
+ * Enable Kafka audit logging by providing this object. Removing it disables the feature. Enabling, updating, or disabling audit logging causes a rolling restart of all Kafka brokers.
+ */
+export interface JSONSchemaKafkaAuditLog {
+  /**
+   * Aggregation period in seconds over which audit log entries are batched before being emitted.
+   *
+   * Min 1, Max 1800
+   *
+   * @defaultValue 300
+   * @example 300
+   */
+  aggregationPeriodSec?: number
+  /**
+   * Group audit log entries by user or by user and IP address. Only valid when record_type is user_operations.
+   *
+   * @defaultValue "user_and_ip"
+   * @example "user"
+   */
+  groupBy?: 'user' | 'user_and_ip'
+  /**
+   * Whether to include denied authorization attempts in the audit log.
+   *
+   * @defaultValue false
+   * @example false
+   */
+  includeDenials?: boolean
+  /**
+   * user_operations records individual Kafka API calls (produce, fetch, etc.). user_activity records higher-level user actions.
+   *
+   * @defaultValue "user_operations"
+   * @example "user_operations"
+   */
+  recordType?: 'user_activity' | 'user_operations'
+}
+
+/** @internal */
+export function toWireJSONSchemaKafkaAuditLog(v: JSONSchemaKafkaAuditLog): Record<string, unknown> {
+  const o: Record<string, unknown> = {}
+  if (v.aggregationPeriodSec !== undefined) o['aggregation_period_sec'] = v.aggregationPeriodSec
+  if (v.groupBy !== undefined) o['group_by'] = v.groupBy
+  if (v.includeDenials !== undefined) o['include_denials'] = v.includeDenials
+  if (v.recordType !== undefined) o['record_type'] = v.recordType
+  return o
+}
+
+/** @internal */
+export function fromWireJSONSchemaKafkaAuditLog(w: any): JSONSchemaKafkaAuditLog {
+  const v = {} as JSONSchemaKafkaAuditLog
+  if (w['aggregation_period_sec'] !== undefined)
+    v.aggregationPeriodSec = w['aggregation_period_sec']
+  if (w['group_by'] !== undefined) v.groupBy = w['group_by']
+  if (w['include_denials'] !== undefined) v.includeDenials = w['include_denials']
+  if (w['record_type'] !== undefined) v.recordType = w['record_type']
+  return v
+}
+
+/**
  * Configure log cleaner for topic compaction
  */
 export interface JSONSchemaKafkaLogCleanupAndCompaction {
@@ -12562,6 +12625,10 @@ export function fromWireJSONSchemaKafkaLogCleanupAndCompaction(
  */
 export interface JSONSchemaKafka {
   /**
+   * Enable Kafka audit logging by providing this object. Removing it disables the feature. Enabling, updating, or disabling audit logging causes a rolling restart of all Kafka brokers.
+   */
+  auditLog?: JSONSchemaKafkaAuditLog
+  /**
    * Enable auto creation of topics
    *
    * @example true
@@ -12586,6 +12653,60 @@ export interface JSONSchemaKafka {
    */
   defaultReplicationFactor?: number
   /**
+   * The heartbeat interval given to the members of a consumer group using the consumer rebalance protocol. Must be between group.consumer.min.heartbeat.interval.ms and group.consumer.max.heartbeat.interval.ms, and lower than group.consumer.session.timeout.ms. (Default: 5000 ms (5 seconds)) Requires Kafka 4.0 or later.
+   *
+   * Min 500, Max 1800000
+   *
+   * @example 5000
+   */
+  groupConsumerHeartbeatIntervalMS?: number
+  /**
+   * The maximum heartbeat interval allowed for consumer group members using the consumer rebalance protocol. Must not be less than group.consumer.min.heartbeat.interval.ms. (Default: 15000 ms (15 seconds)) Requires Kafka 4.0 or later.
+   *
+   * Min 500, Max 1800000
+   *
+   * @example 15000
+   */
+  groupConsumerMaxHeartbeatIntervalMS?: number
+  /**
+   * The maximum session timeout allowed for consumer group members using the consumer rebalance protocol. Must not be less than group.consumer.min.session.timeout.ms. (Default: 60000 ms (60 seconds)) Requires Kafka 4.0 or later.
+   *
+   * Min 1000, Max 1800000
+   *
+   * @example 60000
+   */
+  groupConsumerMaxSessionTimeoutMS?: number
+  /**
+   * The minimum heartbeat interval allowed for consumer group members using the consumer rebalance protocol. Must not be greater than group.consumer.max.heartbeat.interval.ms. (Default: 5000 ms (5 seconds)) Requires Kafka 4.0 or later.
+   *
+   * Min 500, Max 1800000
+   *
+   * @example 5000
+   */
+  groupConsumerMinHeartbeatIntervalMS?: number
+  /**
+   * The minimum session timeout allowed for consumer group members using the consumer rebalance protocol. Must not be greater than group.consumer.max.session.timeout.ms. (Default: 45000 ms (45 seconds)) Requires Kafka 4.0 or later.
+   *
+   * Min 1000, Max 1800000
+   *
+   * @example 45000
+   */
+  groupConsumerMinSessionTimeoutMS?: number
+  /**
+   * The timeout used to detect consumer group member failures when using the consumer rebalance protocol. Must be between group.consumer.min.session.timeout.ms and group.consumer.max.session.timeout.ms. (Default: 45000 ms (45 seconds)) Requires Kafka 4.0 or later.
+   *
+   * Min 1000, Max 1800000
+   *
+   * @example 45000
+   */
+  groupConsumerSessionTimeoutMS?: number
+  /**
+   * The enabled consumer group rebalance protocols. Use consumer, classic, share, streams to enable Kafka share groups.
+   *
+   * @example "classic,consumer,streams"
+   */
+  groupCoordinatorRebalanceProtocols?: string
+  /**
    * The amount of time, in milliseconds, the group coordinator will wait for more consumers to join a new group before performing the first rebalance. A longer delay means potentially fewer rebalances, but increases the time until processing begins. The default value for this is 3 seconds. During development and testing it might be desirable to set this to 0 in order to not delay test execution time.
    *
    * Min 0, Max 300000
@@ -12609,6 +12730,90 @@ export interface JSONSchemaKafka {
    * @example 6000
    */
   groupMinSessionTimeoutMS?: number
+  /**
+   * The maximum delivery attempts for a share-group record.
+   *
+   * Min 2, Max 10
+   *
+   * @example 5
+   */
+  groupShareDeliveryCountLimit?: number
+  /**
+   * The heartbeat interval used by share group members.
+   *
+   * @example 5000
+   */
+  groupShareHeartbeatIntervalMS?: number
+  /**
+   * The maximum number of share groups allowed on the broker.
+   */
+  groupShareMaxGroups?: number
+  /**
+   * The maximum heartbeat interval allowed for share group members.
+   *
+   * @example 15000
+   */
+  groupShareMaxHeartbeatIntervalMS?: number
+  /**
+   * The maximum record lock duration allowed for share groups.
+   *
+   * @example 60000
+   */
+  groupShareMaxRecordLockDurationMS?: number
+  /**
+   * The maximum session timeout allowed for share group members.
+   *
+   * @example 60000
+   */
+  groupShareMaxSessionTimeoutMS?: number
+  /**
+   * The maximum number of members allowed in a share group.
+   *
+   * Min 10, Max 1000
+   *
+   * @example 200
+   */
+  groupShareMaxSize?: number
+  /**
+   * The minimum heartbeat interval allowed for share group members.
+   *
+   * @example 5000
+   */
+  groupShareMinHeartbeatIntervalMS?: number
+  /**
+   * The minimum record lock duration allowed for share groups.
+   *
+   * @example 15000
+   */
+  groupShareMinRecordLockDurationMS?: number
+  /**
+   * The minimum session timeout allowed for share group members.
+   *
+   * @example 45000
+   */
+  groupShareMinSessionTimeoutMS?: number
+  /**
+   * The maximum number of record locks allowed per share group partition.
+   *
+   * Min 100, Max 10000
+   *
+   * @example 2000
+   */
+  groupSharePartitionMaxRecordLocks?: number
+  /**
+   * The duration for which a fetched share-group record is locked.
+   *
+   * Min 1000, Max 3600000
+   *
+   * @example 30000
+   */
+  groupShareRecordLockDurationMS?: number
+  /**
+   * The timeout used to detect share group member failures.
+   *
+   * @example 45000
+   */
+  groupShareSessionTimeoutMS?: number
   /**
    * Configure log cleaner for topic compaction
    */
@@ -12661,6 +12866,18 @@ export interface JSONSchemaKafka {
    * @example true
    */
   logMessageDownconversionEnable?: boolean
+  /**
+   * The maximum difference allowed between the timestamp when a broker receives a message and the timestamp specified in the message. If message.timestamp.type=CreateTime, a message will be rejected if the difference in timestamp exceeds this threshold. Applies only for messages with timestamps later than the broker's timestamp. (Default: 9223372036854775807 (Long.MAX_VALUE))
+   *
+   * Min 0, Max 9223372036854776000
+   */
+  logMessageTimestampAfterMaxMS?: number
+  /**
+   * The maximum difference allowed between the timestamp when a broker receives a message and the timestamp specified in the message. If message.timestamp.type=CreateTime, a message will be rejected if the difference in timestamp exceeds this threshold. Applies only for messages with timestamps earlier than the broker's timestamp. (Default: 9223372036854775807 (Long.MAX_VALUE))
+   *
+   * Min 0, Max 9223372036854776000
+   */
+  logMessageTimestampBeforeMaxMS?: number
   /**
    * The maximum difference allowed between the timestamp when a broker receives a message and the timestamp specified in the message
    *
@@ -12784,6 +13001,18 @@ export interface JSONSchemaKafka {
    */
   replicaFetchResponseMaxBytes?: number
   /**
+   * Accept tokens whatever their audience when sasl_oauthbearer_expected_audience is not set. Either this or sasl_oauthbearer_expected_audience is required when sasl_oauthbearer_jwks_endpoint_url is set. Apache Kafka only has this option from version 4.4: before that, the audience is not verified unless sasl_oauthbearer_expected_audience is set (Default: false).
+   *
+   * @example true
+   */
+  saslOauthbearerAllowUnverifiedAudience?: boolean
+  /**
+   * Accept tokens whatever their issuer when sasl_oauthbearer_expected_issuer is not set. Either this or sasl_oauthbearer_expected_issuer is required when sasl_oauthbearer_jwks_endpoint_url is set. Apache Kafka only has this option from version 4.4: before that, the issuer is not verified unless sasl_oauthbearer_expected_issuer is set (Default: false).
+   *
+   * @example true
+   */
+  saslOauthbearerAllowUnverifiedIssuer?: boolean
+  /**
    * The (optional) comma-delimited setting for the broker to use to verify that the JWT was issued for one of the expected audiences.
    *
    * Max length 128, Pattern `^[^\r\n]*$`
@@ -12840,18 +13069,57 @@ export interface JSONSchemaKafka {
 /** @internal */
 export function toWireJSONSchemaKafka(v: JSONSchemaKafka): Record<string, unknown> {
   const o: Record<string, unknown> = {}
+  if (v.auditLog !== undefined) o['audit_log'] = toWireJSONSchemaKafkaAuditLog(v.auditLog)
   if (v.autoCreateTopicsEnable !== undefined)
     o['auto_create_topics_enable'] = v.autoCreateTopicsEnable
   if (v.compressionType !== undefined) o['compression_type'] = v.compressionType
   if (v.connectionsMaxIdleMS !== undefined) o['connections_max_idle_ms'] = v.connectionsMaxIdleMS
   if (v.defaultReplicationFactor !== undefined)
     o['default_replication_factor'] = v.defaultReplicationFactor
+  if (v.groupConsumerHeartbeatIntervalMS !== undefined)
+    o['group_consumer_heartbeat_interval_ms'] = v.groupConsumerHeartbeatIntervalMS
+  if (v.groupConsumerMaxHeartbeatIntervalMS !== undefined)
+    o['group_consumer_max_heartbeat_interval_ms'] = v.groupConsumerMaxHeartbeatIntervalMS
+  if (v.groupConsumerMaxSessionTimeoutMS !== undefined)
+    o['group_consumer_max_session_timeout_ms'] = v.groupConsumerMaxSessionTimeoutMS
+  if (v.groupConsumerMinHeartbeatIntervalMS !== undefined)
+    o['group_consumer_min_heartbeat_interval_ms'] = v.groupConsumerMinHeartbeatIntervalMS
+  if (v.groupConsumerMinSessionTimeoutMS !== undefined)
+    o['group_consumer_min_session_timeout_ms'] = v.groupConsumerMinSessionTimeoutMS
+  if (v.groupConsumerSessionTimeoutMS !== undefined)
+    o['group_consumer_session_timeout_ms'] = v.groupConsumerSessionTimeoutMS
+  if (v.groupCoordinatorRebalanceProtocols !== undefined)
+    o['group_coordinator_rebalance_protocols'] = v.groupCoordinatorRebalanceProtocols
   if (v.groupInitialRebalanceDelayMS !== undefined)
     o['group_initial_rebalance_delay_ms'] = v.groupInitialRebalanceDelayMS
   if (v.groupMaxSessionTimeoutMS !== undefined)
     o['group_max_session_timeout_ms'] = v.groupMaxSessionTimeoutMS
   if (v.groupMinSessionTimeoutMS !== undefined)
     o['group_min_session_timeout_ms'] = v.groupMinSessionTimeoutMS
+  if (v.groupShareDeliveryCountLimit !== undefined)
+    o['group_share_delivery_count_limit'] = v.groupShareDeliveryCountLimit
+  if (v.groupShareHeartbeatIntervalMS !== undefined)
+    o['group_share_heartbeat_interval_ms'] = v.groupShareHeartbeatIntervalMS
+  if (v.groupShareMaxGroups !== undefined) o['group_share_max_groups'] = v.groupShareMaxGroups
+  if (v.groupShareMaxHeartbeatIntervalMS !== undefined)
+    o['group_share_max_heartbeat_interval_ms'] = v.groupShareMaxHeartbeatIntervalMS
+  if (v.groupShareMaxRecordLockDurationMS !== undefined)
+    o['group_share_max_record_lock_duration_ms'] = v.groupShareMaxRecordLockDurationMS
+  if (v.groupShareMaxSessionTimeoutMS !== undefined)
+    o['group_share_max_session_timeout_ms'] = v.groupShareMaxSessionTimeoutMS
+  if (v.groupShareMaxSize !== undefined) o['group_share_max_size'] = v.groupShareMaxSize
+  if (v.groupShareMinHeartbeatIntervalMS !== undefined)
+    o['group_share_min_heartbeat_interval_ms'] = v.groupShareMinHeartbeatIntervalMS
+  if (v.groupShareMinRecordLockDurationMS !== undefined)
+    o['group_share_min_record_lock_duration_ms'] = v.groupShareMinRecordLockDurationMS
+  if (v.groupShareMinSessionTimeoutMS !== undefined)
+    o['group_share_min_session_timeout_ms'] = v.groupShareMinSessionTimeoutMS
+  if (v.groupSharePartitionMaxRecordLocks !== undefined)
+    o['group_share_partition_max_record_locks'] = v.groupSharePartitionMaxRecordLocks
+  if (v.groupShareRecordLockDurationMS !== undefined)
+    o['group_share_record_lock_duration_ms'] = v.groupShareRecordLockDurationMS
+  if (v.groupShareSessionTimeoutMS !== undefined)
+    o['group_share_session_timeout_ms'] = v.groupShareSessionTimeoutMS
   if (v.logCleanupAndCompaction !== undefined)
     o['log-cleanup-and-compaction'] = toWireJSONSchemaKafkaLogCleanupAndCompaction(
       v.logCleanupAndCompaction,
@@ -12866,6 +13134,10 @@ export function toWireJSONSchemaKafka(v: JSONSchemaKafka): Record<string, unknow
   if (v.logLocalRetentionMS !== undefined) o['log_local_retention_ms'] = v.logLocalRetentionMS
   if (v.logMessageDownconversionEnable !== undefined)
     o['log_message_downconversion_enable'] = v.logMessageDownconversionEnable
+  if (v.logMessageTimestampAfterMaxMS !== undefined)
+    o['log_message_timestamp_after_max_ms'] = v.logMessageTimestampAfterMaxMS
+  if (v.logMessageTimestampBeforeMaxMS !== undefined)
+    o['log_message_timestamp_before_max_ms'] = v.logMessageTimestampBeforeMaxMS
   if (v.logMessageTimestampDifferenceMaxMS !== undefined)
     o['log_message_timestamp_difference_max_ms'] = v.logMessageTimestampDifferenceMaxMS
   if (v.logMessageTimestampType !== undefined)
@@ -12892,6 +13164,10 @@ export function toWireJSONSchemaKafka(v: JSONSchemaKafka): Record<string, unknow
   if (v.replicaFetchMaxBytes !== undefined) o['replica_fetch_max_bytes'] = v.replicaFetchMaxBytes
   if (v.replicaFetchResponseMaxBytes !== undefined)
     o['replica_fetch_response_max_bytes'] = v.replicaFetchResponseMaxBytes
+  if (v.saslOauthbearerAllowUnverifiedAudience !== undefined)
+    o['sasl_oauthbearer_allow_unverified_audience'] = v.saslOauthbearerAllowUnverifiedAudience
+  if (v.saslOauthbearerAllowUnverifiedIssuer !== undefined)
+    o['sasl_oauthbearer_allow_unverified_issuer'] = v.saslOauthbearerAllowUnverifiedIssuer
   if (v.saslOauthbearerExpectedAudience !== undefined)
     o['sasl_oauthbearer_expected_audience'] = v.saslOauthbearerExpectedAudience
   if (v.saslOauthbearerExpectedIssuer !== undefined)
@@ -12914,6 +13190,7 @@ export function toWireJSONSchemaKafka(v: JSONSchemaKafka): Record<string, unknow
 /** @internal */
 export function fromWireJSONSchemaKafka(w: any): JSONSchemaKafka {
   const v = {} as JSONSchemaKafka
+  if (w['audit_log'] !== undefined) v.auditLog = fromWireJSONSchemaKafkaAuditLog(w['audit_log'])
   if (w['auto_create_topics_enable'] !== undefined)
     v.autoCreateTopicsEnable = w['auto_create_topics_enable']
   if (w['compression_type'] !== undefined) v.compressionType = w['compression_type']
@@ -12921,12 +13198,50 @@ export function fromWireJSONSchemaKafka(w: any): JSONSchemaKafka {
     v.connectionsMaxIdleMS = w['connections_max_idle_ms']
   if (w['default_replication_factor'] !== undefined)
     v.defaultReplicationFactor = w['default_replication_factor']
+  if (w['group_consumer_heartbeat_interval_ms'] !== undefined)
+    v.groupConsumerHeartbeatIntervalMS = w['group_consumer_heartbeat_interval_ms']
+  if (w['group_consumer_max_heartbeat_interval_ms'] !== undefined)
+    v.groupConsumerMaxHeartbeatIntervalMS = w['group_consumer_max_heartbeat_interval_ms']
+  if (w['group_consumer_max_session_timeout_ms'] !== undefined)
+    v.groupConsumerMaxSessionTimeoutMS = w['group_consumer_max_session_timeout_ms']
+  if (w['group_consumer_min_heartbeat_interval_ms'] !== undefined)
+    v.groupConsumerMinHeartbeatIntervalMS = w['group_consumer_min_heartbeat_interval_ms']
+  if (w['group_consumer_min_session_timeout_ms'] !== undefined)
+    v.groupConsumerMinSessionTimeoutMS = w['group_consumer_min_session_timeout_ms']
+  if (w['group_consumer_session_timeout_ms'] !== undefined)
+    v.groupConsumerSessionTimeoutMS = w['group_consumer_session_timeout_ms']
+  if (w['group_coordinator_rebalance_protocols'] !== undefined)
+    v.groupCoordinatorRebalanceProtocols = w['group_coordinator_rebalance_protocols']
   if (w['group_initial_rebalance_delay_ms'] !== undefined)
     v.groupInitialRebalanceDelayMS = w['group_initial_rebalance_delay_ms']
   if (w['group_max_session_timeout_ms'] !== undefined)
     v.groupMaxSessionTimeoutMS = w['group_max_session_timeout_ms']
   if (w['group_min_session_timeout_ms'] !== undefined)
     v.groupMinSessionTimeoutMS = w['group_min_session_timeout_ms']
+  if (w['group_share_delivery_count_limit'] !== undefined)
+    v.groupShareDeliveryCountLimit = w['group_share_delivery_count_limit']
+  if (w['group_share_heartbeat_interval_ms'] !== undefined)
+    v.groupShareHeartbeatIntervalMS = w['group_share_heartbeat_interval_ms']
+  if (w['group_share_max_groups'] !== undefined) v.groupShareMaxGroups = w['group_share_max_groups']
+  if (w['group_share_max_heartbeat_interval_ms'] !== undefined)
+    v.groupShareMaxHeartbeatIntervalMS = w['group_share_max_heartbeat_interval_ms']
+  if (w['group_share_max_record_lock_duration_ms'] !== undefined)
+    v.groupShareMaxRecordLockDurationMS = w['group_share_max_record_lock_duration_ms']
+  if (w['group_share_max_session_timeout_ms'] !== undefined)
+    v.groupShareMaxSessionTimeoutMS = w['group_share_max_session_timeout_ms']
+  if (w['group_share_max_size'] !== undefined) v.groupShareMaxSize = w['group_share_max_size']
+  if (w['group_share_min_heartbeat_interval_ms'] !== undefined)
+    v.groupShareMinHeartbeatIntervalMS = w['group_share_min_heartbeat_interval_ms']
+  if (w['group_share_min_record_lock_duration_ms'] !== undefined)
+    v.groupShareMinRecordLockDurationMS = w['group_share_min_record_lock_duration_ms']
+  if (w['group_share_min_session_timeout_ms'] !== undefined)
+    v.groupShareMinSessionTimeoutMS = w['group_share_min_session_timeout_ms']
+  if (w['group_share_partition_max_record_locks'] !== undefined)
+    v.groupSharePartitionMaxRecordLocks = w['group_share_partition_max_record_locks']
+  if (w['group_share_record_lock_duration_ms'] !== undefined)
+    v.groupShareRecordLockDurationMS = w['group_share_record_lock_duration_ms']
+  if (w['group_share_session_timeout_ms'] !== undefined)
+    v.groupShareSessionTimeoutMS = w['group_share_session_timeout_ms']
   if (w['log-cleanup-and-compaction'] !== undefined)
     v.logCleanupAndCompaction = fromWireJSONSchemaKafkaLogCleanupAndCompaction(
       w['log-cleanup-and-compaction'],
@@ -12943,6 +13258,10 @@ export function fromWireJSONSchemaKafka(w: any): JSONSchemaKafka {
   if (w['log_local_retention_ms'] !== undefined) v.logLocalRetentionMS = w['log_local_retention_ms']
   if (w['log_message_downconversion_enable'] !== undefined)
     v.logMessageDownconversionEnable = w['log_message_downconversion_enable']
+  if (w['log_message_timestamp_after_max_ms'] !== undefined)
+    v.logMessageTimestampAfterMaxMS = w['log_message_timestamp_after_max_ms']
+  if (w['log_message_timestamp_before_max_ms'] !== undefined)
+    v.logMessageTimestampBeforeMaxMS = w['log_message_timestamp_before_max_ms']
   if (w['log_message_timestamp_difference_max_ms'] !== undefined)
     v.logMessageTimestampDifferenceMaxMS = w['log_message_timestamp_difference_max_ms']
   if (w['log_message_timestamp_type'] !== undefined)
@@ -12970,6 +13289,10 @@ export function fromWireJSONSchemaKafka(w: any): JSONSchemaKafka {
     v.replicaFetchMaxBytes = w['replica_fetch_max_bytes']
   if (w['replica_fetch_response_max_bytes'] !== undefined)
     v.replicaFetchResponseMaxBytes = w['replica_fetch_response_max_bytes']
+  if (w['sasl_oauthbearer_allow_unverified_audience'] !== undefined)
+    v.saslOauthbearerAllowUnverifiedAudience = w['sasl_oauthbearer_allow_unverified_audience']
+  if (w['sasl_oauthbearer_allow_unverified_issuer'] !== undefined)
+    v.saslOauthbearerAllowUnverifiedIssuer = w['sasl_oauthbearer_allow_unverified_issuer']
   if (w['sasl_oauthbearer_expected_audience'] !== undefined)
     v.saslOauthbearerExpectedAudience = w['sasl_oauthbearer_expected_audience']
   if (w['sasl_oauthbearer_expected_issuer'] !== undefined)
@@ -13055,6 +13378,13 @@ export interface JSONSchemaKafkaConnect {
    */
   offsetFlushTimeoutMS?: number
   /**
+   * When enabled, connectors will automatically resolve IPv6 addresses from external server names configured with dual-stack.
+   *
+   * @defaultValue false
+   * @example true
+   */
+  preferIpv6AddressEnable?: boolean
+  /**
    * This setting gives the upper bound of the batch size to be sent. If there are fewer than this many bytes accumulated for this partition, the producer will 'linger' for the linger.ms time waiting for more records to show up. A batch size of zero will disable batching entirely (defaults to 16384).
    *
    * Min 0, Max 5242880
@@ -13126,6 +13456,8 @@ export function toWireJSONSchemaKafkaConnect(v: JSONSchemaKafkaConnect): Record<
     o['consumer_max_poll_records'] = v.consumerMaxPollRecords
   if (v.offsetFlushIntervalMS !== undefined) o['offset_flush_interval_ms'] = v.offsetFlushIntervalMS
   if (v.offsetFlushTimeoutMS !== undefined) o['offset_flush_timeout_ms'] = v.offsetFlushTimeoutMS
+  if (v.preferIpv6AddressEnable !== undefined)
+    o['prefer_ipv6_address_enable'] = v.preferIpv6AddressEnable
   if (v.producerBatchSize !== undefined) o['producer_batch_size'] = v.producerBatchSize
   if (v.producerBufferMemory !== undefined) o['producer_buffer_memory'] = v.producerBufferMemory
   if (v.producerCompressionType !== undefined)
@@ -13160,6 +13492,8 @@ export function fromWireJSONSchemaKafkaConnect(w: any): JSONSchemaKafkaConnect {
     v.offsetFlushIntervalMS = w['offset_flush_interval_ms']
   if (w['offset_flush_timeout_ms'] !== undefined)
     v.offsetFlushTimeoutMS = w['offset_flush_timeout_ms']
+  if (w['prefer_ipv6_address_enable'] !== undefined)
+    v.preferIpv6AddressEnable = w['prefer_ipv6_address_enable']
   if (w['producer_batch_size'] !== undefined) v.producerBatchSize = w['producer_batch_size']
   if (w['producer_buffer_memory'] !== undefined)
     v.producerBufferMemory = w['producer_buffer_memory']
@@ -13184,6 +13518,14 @@ export interface JSONSchemaKafkaRest {
    * @defaultValue true
    */
   consumerEnableAutoCommit?: boolean
+  /**
+   * Specifies the maximum duration (in seconds) a client can remain idle before it is deleted. If a consumer is inactive, it will exit the consumer group, and its state will be discarded. A value of 0 (default) indicates that the consumer will not be disconnected automatically due to inactivity.
+   *
+   * Min 0, Max 2147483647
+   *
+   * @defaultValue 0
+   */
+  consumerIdleDisconnectTimeout?: number
   /**
    * Maximum number of bytes in unencoded message keys and values by a single request
    *
@@ -13251,6 +13593,8 @@ export function toWireJSONSchemaKafkaRest(v: JSONSchemaKafkaRest): Record<string
   const o: Record<string, unknown> = {}
   if (v.consumerEnableAutoCommit !== undefined)
     o['consumer_enable_auto_commit'] = v.consumerEnableAutoCommit
+  if (v.consumerIdleDisconnectTimeout !== undefined)
+    o['consumer_idle_disconnect_timeout'] = v.consumerIdleDisconnectTimeout
   if (v.consumerRequestMaxBytes !== undefined)
     o['consumer_request_max_bytes'] = v.consumerRequestMaxBytes
   if (v.consumerRequestTimeoutMS !== undefined)
@@ -13274,6 +13618,8 @@ export function fromWireJSONSchemaKafkaRest(w: any): JSONSchemaKafkaRest {
   const v = {} as JSONSchemaKafkaRest
   if (w['consumer_enable_auto_commit'] !== undefined)
     v.consumerEnableAutoCommit = w['consumer_enable_auto_commit']
+  if (w['consumer_idle_disconnect_timeout'] !== undefined)
+    v.consumerIdleDisconnectTimeout = w['consumer_idle_disconnect_timeout']
   if (w['consumer_request_max_bytes'] !== undefined)
     v.consumerRequestMaxBytes = w['consumer_request_max_bytes']
   if (w['consumer_request_timeout_ms'] !== undefined)
@@ -17097,6 +17443,46 @@ export interface JSONSchemaSchemaRegistry {
    */
   leaderEligibility?: boolean
   /**
+   * If enabled, kafka errors which can be retried or custom errors specified for the service will not be raised, instead, a warning log is emitted. This will denoise issue tracking systems, i.e. sentry. Defaults to `true`.
+   *
+   * @example true
+   */
+  retriableErrorsSilenced?: boolean
+  /**
+   * If enabled, the Schema Registry validates OAuth 2.0/OIDC JWT bearer tokens. Requires `sasl_oauthbearer_jwks_endpoint_url`, `sasl_oauthbearer_expected_issuer`, and `sasl_oauthbearer_expected_audience` under `kafka`. Defaults to `false`.
+   *
+   * @example true
+   */
+  saslOauthbearerAuthenticationEnabled?: boolean
+  /**
+   * If enabled, the Schema Registry enforces role-based authorization using the JWT roles claim. It also enables `sasl_oauthbearer_authentication_enabled` if it isn't already enabled. Authorization requires authentication. Defaults to `false`.
+   *
+   * @example true
+   */
+  saslOauthbearerAuthorizationEnabled?: boolean
+  /**
+   * Maps HTTP methods to allowed roles. Use a JSON object with `GET`, `POST`, `PUT`, and `DELETE` keys mapped to arrays of roles. Role names use the `karapace.` prefix. Example: `{"GET": ["karapace.schema:read"], "POST": [], "PUT": [], "DELETE": []}`.
+   *
+   * Max length 4096, Pattern `^\s*(?=.*"GET":\s*\[[^\]]*\])(?=.*"POST":\s*\[[^\]]*\])(?=.*"PUT":\s*\[[^\]]*\])(?=.*"DELETE":\s*\[[^\]]*\])\{\s*(?:"(?:GET|POST|PUT|DELETE)":\s*\[[^\]]*\]\s*,?\s*){4}\}\s*$`
+   *
+   * @example "{\"GET\":[\"karapace.schema:read\"],\"POST\":[],\"PUT\":[],\"DELETE\":[]}"
+   */
+  saslOauthbearerMethodRoles?: string
+  /**
+   * The JSON path the Schema Registry uses to find the roles claim in the JWT. Defaults to `resource_access.karapace.roles`.
+   *
+   * Max length 128, Pattern `^[^\r\n]*\S[^\r\n]*$`
+   *
+   * @example "resource_access.karapace.roles"
+   */
+  saslOauthbearerRolesClaimPath?: string
+  /**
+   * If enabled, causes the Karapace schema-registry service to shutdown when there are invalid schema records in the `_schemas` topic. Defaults to `false`.
+   *
+   * @example false
+   */
+  schemaReaderStrictMode?: boolean
+  /**
    * The durable single partition topic that acts as the durable log for the data. This topic must be compacted to avoid losing data due to retention policy. Please note that changing this configuration in an existing Schema Registry / Karapace setup leads to previous schemas being inaccessible, data encoded with them potentially unreadable and schema ID sequence put out of order. It's only possible to do the switch while Schema Registry / Karapace is disabled. Defaults to `_schemas`.
    *
    * Length 1-249, Pattern `^(?!\.$|\.\.$)[-_.A-Za-z0-9]+$`
@@ -17112,6 +17498,18 @@ export function toWireJSONSchemaSchemaRegistry(
 ): Record<string, unknown> {
   const o: Record<string, unknown> = {}
   if (v.leaderEligibility !== undefined) o['leader_eligibility'] = v.leaderEligibility
+  if (v.retriableErrorsSilenced !== undefined)
+    o['retriable_errors_silenced'] = v.retriableErrorsSilenced
+  if (v.saslOauthbearerAuthenticationEnabled !== undefined)
+    o['sasl_oauthbearer_authentication_enabled'] = v.saslOauthbearerAuthenticationEnabled
+  if (v.saslOauthbearerAuthorizationEnabled !== undefined)
+    o['sasl_oauthbearer_authorization_enabled'] = v.saslOauthbearerAuthorizationEnabled
+  if (v.saslOauthbearerMethodRoles !== undefined)
+    o['sasl_oauthbearer_method_roles'] = v.saslOauthbearerMethodRoles
+  if (v.saslOauthbearerRolesClaimPath !== undefined)
+    o['sasl_oauthbearer_roles_claim_path'] = v.saslOauthbearerRolesClaimPath
+  if (v.schemaReaderStrictMode !== undefined)
+    o['schema_reader_strict_mode'] = v.schemaReaderStrictMode
   if (v.topicName !== undefined) o['topic_name'] = v.topicName
   return o
 }
@@ -17120,6 +17518,18 @@ export function toWireJSONSchemaSchemaRegistry(
 export function fromWireJSONSchemaSchemaRegistry(w: any): JSONSchemaSchemaRegistry {
   const v = {} as JSONSchemaSchemaRegistry
   if (w['leader_eligibility'] !== undefined) v.leaderEligibility = w['leader_eligibility']
+  if (w['retriable_errors_silenced'] !== undefined)
+    v.retriableErrorsSilenced = w['retriable_errors_silenced']
+  if (w['sasl_oauthbearer_authentication_enabled'] !== undefined)
+    v.saslOauthbearerAuthenticationEnabled = w['sasl_oauthbearer_authentication_enabled']
+  if (w['sasl_oauthbearer_authorization_enabled'] !== undefined)
+    v.saslOauthbearerAuthorizationEnabled = w['sasl_oauthbearer_authorization_enabled']
+  if (w['sasl_oauthbearer_method_roles'] !== undefined)
+    v.saslOauthbearerMethodRoles = w['sasl_oauthbearer_method_roles']
+  if (w['sasl_oauthbearer_roles_claim_path'] !== undefined)
+    v.saslOauthbearerRolesClaimPath = w['sasl_oauthbearer_roles_claim_path']
+  if (w['schema_reader_strict_mode'] !== undefined)
+    v.schemaReaderStrictMode = w['schema_reader_strict_mode']
   if (w['topic_name'] !== undefined) v.topicName = w['topic_name']
   return v
 }
@@ -18387,9 +18797,9 @@ export interface ListSubnetEntry {
    */
   addressSpace?: 'private'
   /**
-   * Whether the subnet supports IPv4 and/or IPv6
+   * Whether the subnet supports IPv4 and/or IPv6. `inet6` and `dual` are in private beta
    */
-  addressfamily?: 'dual' | 'inet4'
+  addressfamily?: 'dual' | 'inet4' | 'inet6'
   createdAT?: Date
   /**
    * Max length 4096
@@ -18397,9 +18807,13 @@ export interface ListSubnetEntry {
   description?: string
   id?: string
   /**
-   * Subnet ipv4 CIDR
+   * Subnet ipv4 CIDR, empty string if the subnet has no IPv4 block
    */
   ipv4Block?: string
+  /**
+   * [BETA] Subnet ipv6 CIDR, empty string if the subnet has no IPv6 block
+   */
+  ipv6Block?: string
   labels?: Labels
   /**
    * Length 1-255
@@ -18416,6 +18830,7 @@ export function toWireListSubnetEntry(v: ListSubnetEntry): Record<string, unknow
   if (v.description !== undefined) o['description'] = v.description
   if (v.id !== undefined) o['id'] = v.id
   if (v.ipv4Block !== undefined) o['ipv4-block'] = v.ipv4Block
+  if (v.ipv6Block !== undefined) o['ipv6-block'] = v.ipv6Block
   if (v.labels !== undefined) o['labels'] = v.labels
   if (v.name !== undefined) o['name'] = v.name
   return o
@@ -18430,6 +18845,7 @@ export function fromWireListSubnetEntry(w: any): ListSubnetEntry {
   if (w['description'] !== undefined) v.description = w['description']
   if (w['id'] !== undefined) v.id = w['id']
   if (w['ipv4-block'] !== undefined) v.ipv4Block = w['ipv4-block']
+  if (w['ipv6-block'] !== undefined) v.ipv6Block = w['ipv6-block']
   if (w['labels'] !== undefined) v.labels = w['labels']
   if (w['name'] !== undefined) v.name = w['name']
   return v
@@ -21589,9 +22005,13 @@ export function fromWireSSHKeyRef(w: any): SSHKeyRef {
 export interface SubnetInstances {
   id?: string
   /**
-   * The ipv4 associated with the instance in this subnet
+   * The ipv4 associated with the instance in this subnet, empty string if the subnet has no IPv4 block
    */
   ipv4?: string
+  /**
+   * [BETA] The ipv6 associated with the instance in this subnet, empty string if the subnet has no IPv6 block
+   */
+  ipv6?: string
   name?: string
 }
 
@@ -21600,6 +22020,7 @@ export function toWireSubnetInstances(v: SubnetInstances): Record<string, unknow
   const o: Record<string, unknown> = {}
   if (v.id !== undefined) o['id'] = v.id
   if (v.ipv4 !== undefined) o['ipv4'] = v.ipv4
+  if (v.ipv6 !== undefined) o['ipv6'] = v.ipv6
   if (v.name !== undefined) o['name'] = v.name
   return o
 }
@@ -21609,6 +22030,7 @@ export function fromWireSubnetInstances(w: any): SubnetInstances {
   const v = {} as SubnetInstances
   if (w['id'] !== undefined) v.id = w['id']
   if (w['ipv4'] !== undefined) v.ipv4 = w['ipv4']
+  if (w['ipv6'] !== undefined) v.ipv6 = w['ipv6']
   if (w['name'] !== undefined) v.name = w['name']
   return v
 }
@@ -21622,9 +22044,9 @@ export interface Subnet {
    */
   addressSpace?: 'private'
   /**
-   * Whether the subnet support IPv4 and/or IPv6
+   * Whether the subnet supports IPv4 and/or IPv6. `inet6` and `dual` are in private beta
    */
-  addressfamily?: 'dual' | 'inet4'
+  addressfamily?: 'dual' | 'inet4' | 'inet6'
   createdAT?: Date
   /**
    * Max length 4096
@@ -21636,9 +22058,13 @@ export interface Subnet {
    */
   instances?: SubnetInstances[]
   /**
-   * Subnet ipv4 CIDR
+   * Subnet ipv4 CIDR, empty string if the subnet has no IPv4 block
    */
   ipv4Block?: string
+  /**
+   * [BETA] Subnet ipv6 CIDR, empty string if the subnet has no IPv6 block
+   */
+  ipv6Block?: string
   labels?: Labels
   /**
    * Length 1-255
@@ -21656,6 +22082,7 @@ export function toWireSubnet(v: Subnet): Record<string, unknown> {
   if (v.id !== undefined) o['id'] = v.id
   if (v.instances !== undefined) o['instances'] = v.instances.map((x) => toWireSubnetInstances(x))
   if (v.ipv4Block !== undefined) o['ipv4-block'] = v.ipv4Block
+  if (v.ipv6Block !== undefined) o['ipv6-block'] = v.ipv6Block
   if (v.labels !== undefined) o['labels'] = v.labels
   if (v.name !== undefined) o['name'] = v.name
   return o
@@ -21672,6 +22099,7 @@ export function fromWireSubnet(w: any): Subnet {
   if (w['instances'] !== undefined)
     v.instances = (w['instances'] as any[]).map((x) => fromWireSubnetInstances(x))
   if (w['ipv4-block'] !== undefined) v.ipv4Block = w['ipv4-block']
+  if (w['ipv6-block'] !== undefined) v.ipv6Block = w['ipv6-block']
   if (w['labels'] !== undefined) v.labels = w['labels']
   if (w['name'] !== undefined) v.name = w['name']
   return v

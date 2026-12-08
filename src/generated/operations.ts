@@ -748,9 +748,13 @@ export interface AttachInstanceToSubnetRequest {
    */
   instance: InstanceRef
   /**
-   * An optional IPv4 address assign to the instance
+   * An optional IPv4 address to assign to the instance
    */
   ipv4?: string
+  /**
+   * [BETA] An optional IPv6 address to assign to the instance
+   */
+  ipv6?: string
 }
 /** @internal */
 export function toWireAttachInstanceToSubnetRequest(
@@ -759,6 +763,7 @@ export function toWireAttachInstanceToSubnetRequest(
   const o: Record<string, unknown> = {}
   if (v.instance !== undefined) o['instance'] = toWireInstanceRef(v.instance)
   if (v.ipv4 !== undefined) o['ipv4'] = v.ipv4
+  if (v.ipv6 !== undefined) o['ipv6'] = v.ipv6
   return o
 }
 
@@ -2604,6 +2609,10 @@ export interface CreateInstanceRequestVpcSubnets {
    * Instance IPv4. Random one if unset
    */
   ipv4?: string
+  /**
+   * [BETA] Instance IPv6. Random one if unset
+   */
+  ipv6?: string
 }
 
 /** @internal */
@@ -2613,6 +2622,7 @@ export function toWireCreateInstanceRequestVpcSubnets(
   const o: Record<string, unknown> = {}
   if (v.id !== undefined) o['id'] = v.id
   if (v.ipv4 !== undefined) o['ipv4'] = v.ipv4
+  if (v.ipv6 !== undefined) o['ipv6'] = v.ipv6
   return o
 }
 
@@ -2682,9 +2692,9 @@ export interface CreateInstanceRequest {
    */
   labels?: Labels
   /**
-   * Instance name
+   * Instance name, used as the hostname (RFC 1123)
    *
-   * Length 1-255
+   * Length 1-253
    */
   name?: string
   /**
@@ -3357,17 +3367,21 @@ export interface CreateSubnetRequest {
    */
   addressSpace: 'private'
   /**
-   * Whether the subnet supports IPv4 and/or IPv6
+   * Whether the subnet supports IPv4 and/or IPv6. Only `inet4` is generally available; `inet6` and `dual` are in private beta
    */
-  addressfamily: 'inet4'
+  addressfamily: 'dual' | 'inet4' | 'inet6'
   /**
    * Max length 4096
    */
   description?: string
   /**
-   * Subnet ipv4 CIDR. Must not overlap with other CIDRs of this VPC
+   * Subnet ipv4 CIDR. Required for inet4 and dual subnets. Must be in a private range (RFC 1918) and must not overlap with other CIDRs of this VPC
    */
   ipv4Block?: string
+  /**
+   * [BETA] Subnet ipv6 CIDR. Required for inet6 and dual subnets. Must be within fd00::/8 (RFC 4193), with a prefix length of at most 64, and must not overlap with other CIDRs of this VPC
+   */
+  ipv6Block?: string
   labels?: Labels
   /**
    * Subnet name, up to 255 characters. Must be unique between the subnet of the parent VPC
@@ -3383,6 +3397,7 @@ export function toWireCreateSubnetRequest(v: CreateSubnetRequest): Record<string
   if (v.addressfamily !== undefined) o['addressfamily'] = v.addressfamily
   if (v.description !== undefined) o['description'] = v.description
   if (v.ipv4Block !== undefined) o['ipv4-block'] = v.ipv4Block
+  if (v.ipv6Block !== undefined) o['ipv6-block'] = v.ipv6Block
   if (v.labels !== undefined) o['labels'] = v.labels
   if (v.name !== undefined) o['name'] = v.name
   return o
@@ -7614,9 +7629,9 @@ export interface UpdateInstanceRequest {
    */
   labels?: Labels | null
   /**
-   * Instance name
+   * Instance name, used as the hostname (RFC 1123)
    *
-   * Length 1-255
+   * Length 1-253
    */
   name?: string
   /**
@@ -8586,7 +8601,7 @@ export abstract class GeneratedExoscaleClient {
    *
    * Not Found: The request was rejected because no key store with the given id exists in the organization.
    *
-   * Key Store Proxy Unhealthy: The request was rejected because the customer-managed XKS proxy failed its health check.
+   * Key Store Proxy Request Failed: The request was rejected because the customer-managed XKS proxy failed its health check, or reported every external key manager as unavailable.
    *
    * Bad Request: The request was rejected because of an invalid path parameter.
    */
@@ -9100,7 +9115,7 @@ export abstract class GeneratedExoscaleClient {
    *
    * Name Conflict: The request was rejected because a key store with the same name already exists in the organization.
    *
-   * Key Store Proxy Unhealthy: The request was rejected because the customer-managed XKS proxy failed its health check.
+   * Key Store Proxy Request Failed: The request was rejected because the customer-managed XKS proxy failed its health check, or reported every external key manager as unavailable.
    *
    * Bad Request: The request was rejected because of an invalid request body, path parameter, proxy endpoint, or proxy credentials.
    */
@@ -9122,13 +9137,13 @@ export abstract class GeneratedExoscaleClient {
    *
    * Name Conflict: The request was rejected because a key with the same name already exists in the target zone.
    *
-   * [BETA] Key Store Not Found: The request was rejected because the specified external key store could not be found.
+   * Key Store Not Found: The request was rejected because the specified external key store could not be found.
    *
-   * [BETA] Key Store Disconnected: The request was rejected because the specified external key store is disconnected.
+   * Key Store Disconnected: The request was rejected because the specified external key store is disconnected.
    *
-   * [BETA] Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed, or because the external key is not enabled or does not support encrypt and decrypt.
+   * Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed, or because the external key is not enabled or does not support encrypt and decrypt.
    *
-   * [BETA] Key Store State Changed: The request was rejected because the external key store was modified concurrently while the key was being created. The request can be retried.
+   * Key Store State Changed: The request was rejected because the external key store was modified concurrently while the key was being created. The request can be retried.
    *
    * Bad Request: The request was rejected because of an invalid request body or path parameter.
    *
@@ -9232,7 +9247,7 @@ export abstract class GeneratedExoscaleClient {
   }
 
   /**
-   * Create a Subnet
+   * Create a Subnet in a VPC. Only the `inet4` address family is generally available. The `inet6` and `dual` address families (and the `ipv6-block` field) are in private beta.
    *
    * @see https://community.exoscale.com/product/networking/vpc Read more
    */
@@ -9280,11 +9295,11 @@ export abstract class GeneratedExoscaleClient {
    *
    * Invalid Ciphertext: The request was rejected because the ciphertext is malformed, was not produced by the specified KMS Key, or could not be authenticated (for example, because of a mismatched encryption context).
    *
-   * [BETA] Key Store Not Found: The request was rejected because the external key store of the specified KMS Key could not be found.
+   * Key Store Not Found: The request was rejected because the external key store of the specified KMS Key could not be found.
    *
-   * [BETA] Key Store Disconnected: The request was rejected because the external key store of the specified KMS Key is disconnected.
+   * Key Store Disconnected: The request was rejected because the external key store of the specified KMS Key is disconnected.
    *
-   * [BETA] Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed.
+   * Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed.
    *
    * @see https://community.exoscale.com/product/security/kms/overview/ Read more
    */
@@ -10134,11 +10149,11 @@ export abstract class GeneratedExoscaleClient {
    *
    * Invalid Algorithm: The request was rejected because the specified encryption algorithm does not match the key's cryptographic profile.
    *
-   * [BETA] Key Store Not Found: The request was rejected because the external key store of the specified KMS Key could not be found.
+   * Key Store Not Found: The request was rejected because the external key store of the specified KMS Key could not be found.
    *
-   * [BETA] Key Store Disconnected: The request was rejected because the external key store of the specified KMS Key is disconnected.
+   * Key Store Disconnected: The request was rejected because the external key store of the specified KMS Key is disconnected.
    *
-   * [BETA] Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed.
+   * Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed.
    *
    * @see https://community.exoscale.com/product/security/kms/overview/ Read more
    */
@@ -10198,11 +10213,11 @@ export abstract class GeneratedExoscaleClient {
    *
    * Invalid Usage: The request was rejected because the operation is only allowed on symmetric keys with usage "encrypt-decrypt".
    *
-   * [BETA] Key Store Not Found: The request was rejected because the external key store of the specified KMS Key could not be found.
+   * Key Store Not Found: The request was rejected because the external key store of the specified KMS Key could not be found.
    *
-   * [BETA] Key Store Disconnected: The request was rejected because the external key store of the specified KMS Key is disconnected.
+   * Key Store Disconnected: The request was rejected because the external key store of the specified KMS Key is disconnected.
    *
-   * [BETA] Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed.
+   * Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed.
    *
    * @see https://community.exoscale.com/product/security/kms/overview/ Read more
    */
@@ -11822,11 +11837,11 @@ export abstract class GeneratedExoscaleClient {
    *
    * Invalid Ciphertext: The request was rejected because the source ciphertext is malformed, was not produced by the source KMS Key, or could not be authenticated (for example, because of a mismatched encryption context).
    *
-   * [BETA] Key Store Not Found: The request was rejected because the external key store of the source or destination KMS Key could not be found.
+   * Key Store Not Found: The request was rejected because the external key store of the source or destination KMS Key could not be found.
    *
-   * [BETA] Key Store Disconnected: The request was rejected because the external key store of the source or destination KMS Key is disconnected.
+   * Key Store Disconnected: The request was rejected because the external key store of the source or destination KMS Key is disconnected.
    *
-   * [BETA] Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed.
+   * Key Store Proxy Request Failed: The request was rejected because the request to the external key store proxy failed.
    *
    * Bad Request: The request was rejected because of an invalid request body or path parameter.
    *
@@ -13006,6 +13021,8 @@ export abstract class GeneratedExoscaleClient {
    * Errors
    *
    * Not Found: The request was rejected because no key store with the given id exists in the organization.
+   *
+   * Key Store Proxy Request Failed: The request was rejected because the customer-managed XKS proxy failed its health check, or reported every external key manager as unavailable.
    *
    * Bad Request: The request was rejected because of an invalid path parameter.
    *

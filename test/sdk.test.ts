@@ -83,7 +83,7 @@ describe('generated operations', () => {
     expect(resp.instances?.[0]).toMatchObject({ id: 'i-1', name: 'foo', state: 'running' })
   })
 
-  it('listZones is unsigned and decodes zone objects', async () => {
+  it('listZones signs the request and decodes zone objects', async () => {
     const captured: Captured[] = []
     const c = client(
       capture(
@@ -96,11 +96,22 @@ describe('generated operations', () => {
     )
     const resp = await c.listZones()
     const headers = captured[0].init.headers as Record<string, string>
-    expect(headers['Authorization']).toBeUndefined()
+    expect(headers['Authorization']).toMatch(/^EXO2-HMAC-SHA256 /)
+    expect(captured).toHaveLength(1)
     expect(resp.zones?.[0]).toMatchObject({
       name: 'ch-gva-2',
       apiEndpoint: 'https://api-ch-gva-2.exoscale.com/v2',
     })
+  })
+
+  it('listZones works without credentials', async () => {
+    const captured: Captured[] = []
+    const c = new ExoscaleClient({ fetch: capture(captured, 200, JSON.stringify({ zones: [] })) })
+    const resp = await c.listZones()
+    const headers = captured[0].init.headers as Record<string, string>
+    expect(headers['Authorization']).toBeUndefined()
+    expect(captured).toHaveLength(1)
+    expect(resp.zones).toEqual([])
   })
 
   it('converts date-time fields to ISO strings in the query', async () => {

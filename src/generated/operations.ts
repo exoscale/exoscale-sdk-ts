@@ -236,6 +236,7 @@ import type {
   DBAASExternalEndpointDatadogOutput,
   DBAASExternalEndpointRsyslogOutput,
   DBAASExternalIntegration,
+  DBAASGrafanaTargetVersions,
   DBAASIntegration,
   DBAASIntegrationSettingsDatadog,
   DBAASIntegrationType,
@@ -1272,6 +1273,10 @@ export interface CreateDBAASServiceGrafanaRequest {
    * Service is protected against termination and powering off
    */
   terminationProtection?: boolean
+  /**
+   * Grafana major version
+   */
+  version?: DBAASGrafanaTargetVersions
 }
 /** @internal */
 export function toWireCreateDBAASServiceGrafanaRequest(
@@ -1286,6 +1291,7 @@ export function toWireCreateDBAASServiceGrafanaRequest(
     o['maintenance'] = toWireCreateDBAASServiceGrafanaRequestMaintenance(v.maintenance)
   if (v.plan !== undefined) o['plan'] = v.plan
   if (v.terminationProtection !== undefined) o['termination-protection'] = v.terminationProtection
+  if (v.version !== undefined) o['version'] = v.version
   return o
 }
 
@@ -6533,6 +6539,10 @@ export interface UpdateDBAASServiceGrafanaRequest {
    * Service is protected against termination and powering off
    */
   terminationProtection?: boolean
+  /**
+   * Grafana major version
+   */
+  version?: string
 }
 /** @internal */
 export function toWireUpdateDBAASServiceGrafanaRequest(
@@ -6546,6 +6556,7 @@ export function toWireUpdateDBAASServiceGrafanaRequest(
     o['maintenance'] = toWireUpdateDBAASServiceGrafanaRequestMaintenance(v.maintenance)
   if (v.plan !== undefined) o['plan'] = v.plan
   if (v.terminationProtection !== undefined) o['termination-protection'] = v.terminationProtection
+  if (v.version !== undefined) o['version'] = v.version
   return o
 }
 

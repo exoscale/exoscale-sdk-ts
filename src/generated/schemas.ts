@@ -3322,6 +3322,8 @@ export function fromWireDBAASExternalIntegration(w: any): DBAASExternalIntegrati
   return v
 }
 
+export type DBAASGrafanaTargetVersions = '11' | '12' | '13'
+
 export interface DBAASIntegration {
   /**
    * Description of the integration

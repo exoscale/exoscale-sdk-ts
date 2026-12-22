@@ -1,10 +1,11 @@
 // Generates src/generated/schemas.ts: one TS type per OpenAPI component
-// schema, plus the toWire*/fromWire* wire transform functions and the
-// ENDPOINTS zone map.
+// schema, plus the toWire*/fromWire* wire transform functions, the ENDPOINTS
+// zone map, and one error class per spec error body schema.
 
 import type { Spec } from './model.js'
-import { toCamel } from './naming.js'
-import { renderNamedType, type RenderCtx, type TypeRegistry } from './types.js'
+import { resolveRef } from './model.js'
+import { docLines, toCamel } from './naming.js'
+import { refName, renderNamedType, type RenderCtx, type TypeRegistry } from './types.js'
 
 export function generateSchemas(spec: Spec, registry: TypeRegistry): string {
   const header = [
@@ -19,9 +20,49 @@ export function generateSchemas(spec: Spec, registry: TypeRegistry): string {
     const schema = spec.schemas.get(kebab)!
     ctx.out.push(renderNamedType(name, schema, ctx, schema.description ?? schema.title))
   }
+  const classes = errorClasses(spec, registry)
+  if (classes !== '') ctx.out.push(classes)
   ctx.out.push(endpointsConst(spec))
 
-  return header + ctx.out.join('\n')
+  const imports = classes !== '' ? "import { APIError } from '../errors.js'\n\n" : ''
+  return header + imports + ctx.out.join('\n')
+}
+
+// errorClasses renders one error class per $ref error body schema referenced
+// by any non-2xx response; the class is thrown for that body and decodes it
+// via the schema's fromWire function.
+function errorClasses(spec: Spec, registry: TypeRegistry): string {
+  const refs = new Map<string, string>() // type name -> schema description
+  for (const op of spec.operations) {
+    for (const e of op.errors) {
+      if (e.schema?.$ref !== undefined) {
+        const n = refName(e.schema.$ref)
+        if (!refs.has(n)) {
+          const d = resolveRef(e.schema.$ref, spec.schemas).description
+          refs.set(n, typeof d === 'string' ? d : '')
+        }
+      }
+    }
+  }
+  const names = [...refs.keys()].filter((n) => registry.hasWire(n)).sort((a, b) => (a < b ? -1 : 1))
+  for (const n of names) {
+    if (registry.declaredNames().includes(`${n}Error`)) {
+      throw new Error(`error class name "${n}Error" collides with a generated type name`)
+    }
+  }
+  if (names.length === 0) return ''
+  return names
+    .map((n) => {
+      const lines = docLines(refs.get(n))
+      const doc = lines.length > 0 ? `/**\n${lines.map((l) => ` * ${l}`).join('\n')}\n */\n` : ''
+      return (
+        `${doc}export class ${n}Error extends APIError<${n}> {\n` +
+        `  /** @internal */\n` +
+        `  static decode = fromWire${n}\n` +
+        `}\n`
+      )
+    })
+    .join('\n')
 }
 
 // endpointsConst emits ENDPOINTS, mapping every zone in the spec's zone-name

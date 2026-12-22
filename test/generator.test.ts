@@ -99,6 +99,87 @@ describe('generator', () => {
     }
   })
 
+  it('generates one error class per spec error body schema', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    await generate(SPEC_FILE, OVERRIDES_FILE, dir)
+    const schemas = readFileSync(join(dir, 'schemas.ts'), 'utf8')
+
+    const classes = [...schemas.matchAll(/^export class (\w+) extends APIError</gm)].map(
+      (m) => m[1]!,
+    )
+    expect(classes).toEqual([
+      'DeleteModelConflictResponseError',
+      'ErrorResponseError',
+      'ImpactErrorResponseError',
+      'RateLimitedError',
+    ])
+  })
+
+  it('wires declared error classes into generated operations', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    await generate(SPEC_FILE, OVERRIDES_FILE, dir)
+    const operations = readFileSync(join(dir, 'operations.ts'), 'utf8')
+
+    // get-live-balance declares a 429 rate-limited body.
+    expect(operations).toMatch(/errors: \{\s*429: RateLimitedError\s*\}/)
+    // delete-model declares 403/404 error-response and 412 delete-model-conflict-response.
+    expect(operations).toMatch(
+      /errors: \{\s*403: ErrorResponseError,\s*404: ErrorResponseError,\s*412: DeleteModelConflictResponseError,?\s*\}/,
+    )
+    // get-env-impact declares an inline {message} body: no error class.
+    const start = operations.indexOf('  getEnvImpact(')
+    expect(start).toBeGreaterThan(-1)
+    const method = operations.slice(start, operations.indexOf('\n  }', start))
+    expect(method).not.toMatch(/\berrors:/)
+  })
+
+  it('fails when an error class name collides with a generated type name', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    const specFile = join(dir, 'spec.json')
+    writeFileSync(
+      specFile,
+      JSON.stringify({
+        openapi: '3.0.0',
+        info: { title: 'test', version: '1.0.0' },
+        paths: {
+          '/things': {
+            get: {
+              operationId: 'list-things',
+              responses: {
+                '200': {
+                  description: 'OK',
+                  content: {
+                    'application/json': { schema: { $ref: '#/components/schemas/thing' } },
+                  },
+                },
+                '404': {
+                  description: '404',
+                  content: {
+                    'application/json': { schema: { $ref: '#/components/schemas/rate-limited' } },
+                  },
+                },
+              },
+            },
+          },
+        },
+        components: {
+          schemas: {
+            'zone-name': { type: 'string', enum: ['a-1'] },
+            thing: { type: 'object', properties: { id: { type: 'string' } } },
+            'rate-limited': { type: 'object', properties: { error: { type: 'string' } } },
+            // Generates the type RateLimitedError, clashing with the error class for rate-limited.
+            'rate-limited-error': { type: 'object', properties: { error: { type: 'string' } } },
+          },
+        },
+      }),
+    )
+    const overridesFile = join(dir, 'overrides.json')
+    writeFileSync(overridesFile, '[]')
+
+    const out = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    await expect(generate(specFile, overridesFile, out)).rejects.toThrow(/RateLimitedError/)
+  })
+
   it('ENDPOINTS covers exactly the zones in the zone-name enum', () => {
     const raw = JSON.parse(readFileSync(SPEC_FILE, 'utf8'))
     const zones = raw.components.schemas['zone-name'].enum as string[]

@@ -25,6 +25,7 @@ export interface Tag {
 export interface OperationError {
   code: string
   description?: string
+  schema?: JSON // application/json error body schema
 }
 
 export interface Operation {
@@ -34,7 +35,7 @@ export interface Operation {
   summary?: string
   description?: string
   tags: string[]
-  errors: OperationError[] // non-2xx responses with a description
+  errors: OperationError[] // non-2xx responses
   parameters: Parameter[]
   requestBody?: JSON // application/json body schema
   response200?: JSON // application/json 200 schema
@@ -214,8 +215,15 @@ function parseOperation(
         has200Content = true
       }
     }
-    if (!code.startsWith('2') && typeof resp.description === 'string' && resp.description !== '') {
-      errors.push({ code, description: resp.description })
+    if (!code.startsWith('2')) {
+      errors.push({
+        code,
+        description:
+          typeof resp.description === 'string' && resp.description !== ''
+            ? resp.description
+            : undefined,
+        schema: content?.['application/json']?.schema,
+      })
     }
   }
 

@@ -60,19 +60,45 @@ const client = await ExoscaleClient.withRole({
 
 ### Errors
 
+Errors are thrown as `APIError`, carrying the HTTP status and the generic RFC 9457
+fields (`title`, `detail`, `entries`). For each error body schema declared in the
+OpenAPI spec, the SDK generates an `APIError` subclass — the thrown error is an
+instance of it, with the decoded body on `response`:
+
 ```ts
-import { APIError } from '@exoscale/sdk'
+import { APIError, RateLimitedError, ErrorResponseError } from '@exoscale/sdk'
+
+try {
+  await client.getLiveBalance()
+} catch (e) {
+  if (e instanceof RateLimitedError) {
+    console.log(e.response?.retryAfter) // seconds to wait before retrying
+  }
+}
+
+try {
+  await client.deleteModel({ id: 'm-1' })
+} catch (e) {
+  if (e instanceof DeleteModelConflictResponseError) {
+    console.log(e.response?.deployments) // deployments using the model
+  }
+}
 
 try {
   await client.getInstance({ id: 'missing' })
 } catch (e) {
-  if (APIError.isNotFound(e)) {
+  if (e instanceof ErrorResponseError) {
     console.log(e.status) // 404
     console.log(e.message) // 'Not Found: ...'
-    console.log(e.entries) // structured RFC 9457 error details
+    console.log(e.response?.type) // RFC 9457 problem type URI
   }
 }
 ```
+
+Each generated class is named `<SchemaName>Error`, e.g. `ErrorResponseError`,
+`RateLimitedError`, `ImpactErrorResponseError` and
+`DeleteModelConflictResponseError` for the current spec. Status checks are also
+available on the base class: `APIError.isNotFound(e)` and `APIError.isConflict(e)`.
 
 ## Development
 

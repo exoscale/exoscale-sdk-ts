@@ -22,11 +22,13 @@ const STATUS_TEXTS: Record<number, string> = {
   504: 'Gateway Timeout',
 }
 
-export class APIError extends Error {
+export class APIError<T = unknown> extends Error {
   readonly status: number
   readonly title?: string
   readonly detail?: string
   readonly entries?: APIErrorEntry[]
+  /** The error body decoded into the type the spec declares for this status code. */
+  readonly response?: T
 
   constructor(
     status: number,
@@ -34,13 +36,15 @@ export class APIError extends Error {
     title?: string,
     detail?: string,
     entries?: APIErrorEntry[],
+    response?: T,
   ) {
-    super(`${APIError.statusText(status)}: ${message}`)
+    super(formatMessage(status, message, title, detail))
     this.name = 'APIError'
     this.status = status
     this.title = title
     this.detail = detail
     this.entries = entries
+    this.response = response
   }
 
   static statusText(status: number): string {
@@ -54,4 +58,33 @@ export class APIError extends Error {
   static isConflict(e: unknown): e is APIError {
     return e instanceof APIError && e.status === 409
   }
+}
+
+// The generated error class constructors; response is any because each class specializes APIError<T>.
+export interface APIErrorConstructor {
+  new (
+    status: number,
+    message: string,
+    title?: string,
+    detail?: string,
+    entries?: APIErrorEntry[],
+    response?: any,
+  ): APIError
+  decode(w: any): unknown
+}
+
+// "StatusText: title: message: detail"; empty parts and title==status text are dropped.
+function formatMessage(
+  status: number,
+  message: string,
+  title: string | undefined,
+  detail: string | undefined,
+): string {
+  const statusText = APIError.statusText(status)
+  const parts = [
+    title !== undefined && title !== '' && title !== statusText ? title : undefined,
+    message !== '' ? message : undefined,
+    detail,
+  ].filter((p): p is string => p !== undefined)
+  return parts.length > 0 ? `${statusText}: ${parts.join(': ')}` : statusText
 }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { ExoscaleClient, APIError } from '../src/index.js'
+import {
+  ExoscaleClient,
+  APIError,
+  DeleteModelConflictResponseError,
+  ErrorResponseError,
+  ImpactErrorResponseError,
+  RateLimitedError,
+} from '../src/index.js'
 
 interface Captured {
   url: string
@@ -147,6 +154,80 @@ describe('generated operations', () => {
     } catch (e) {
       expect(APIError.isNotFound(e)).toBe(true)
       expect((e as APIError).message).toBe('Not Found: vpc not found')
+      expect((e as APIError).response).toBeUndefined()
+    }
+  })
+
+  it('decodes the 429 rate-limited body of getLiveBalance', async () => {
+    const c = client(
+      capture([], 429, JSON.stringify({ error: 'rate limit exceeded', retry_after: 30 })),
+    )
+    try {
+      await c.getLiveBalance()
+      expect.unreachable()
+    } catch (e) {
+      if (!(e instanceof RateLimitedError)) expect.unreachable()
+      expect(e instanceof APIError).toBe(true)
+      expect(e.response?.error).toBe('rate limit exceeded')
+      expect(e.response?.retryAfter).toBe(30)
+    }
+  })
+
+  it('decodes the 412 conflict body of deleteModel', async () => {
+    const c = client(capture([], 412, JSON.stringify({ deployments: ['dep-1'] })))
+    try {
+      await c.deleteModel({ id: 'm-1' })
+      expect.unreachable()
+    } catch (e) {
+      if (!(e instanceof DeleteModelConflictResponseError)) expect.unreachable()
+      expect(e.response?.deployments).toEqual(['dep-1'])
+      expect(e.status).toBe(412)
+    }
+  })
+
+  it('decodes the RFC 9457 error body of getKeyStore including the XKS proxy error', async () => {
+    const c = client(
+      capture(
+        [],
+        400,
+        JSON.stringify({
+          type: '#/key-store/proxy-unhealthy',
+          title: 'Bad Request',
+          status: 400,
+          detail: 'no details.',
+          'xks-proxy-error': { 'error-name': 'ProxyUnhealthy', 'error-message': 'proxy down' },
+        }),
+      ),
+    )
+    try {
+      await c.getKeyStore({ id: 'ks-1' })
+      expect.unreachable()
+    } catch (e) {
+      if (!(e instanceof ErrorResponseError)) expect.unreachable()
+      expect(e.response?.type).toBe('#/key-store/proxy-unhealthy')
+      expect(e.response?.xksProxyError).toEqual({
+        errorName: 'ProxyUnhealthy',
+        errorMessage: 'proxy down',
+      })
+      expect(e.message).toBe('Bad Request: no details.')
+    }
+  })
+
+  it('decodes the 400 impact error body of getImpactEstimate', async () => {
+    const c = client(
+      capture(
+        [],
+        400,
+        JSON.stringify({ title: 'Bad Request', status: 400, detail: 'malformed SKU' }),
+      ),
+    )
+    try {
+      await c.getImpactEstimate({ sku: 'compute:ch-gva-2:instance:standard:medium' })
+      expect.unreachable()
+    } catch (e) {
+      if (!(e instanceof ImpactErrorResponseError)) expect.unreachable()
+      expect(e.response?.detail).toBe('malformed SKU')
+      expect(e instanceof ErrorResponseError).toBe(false)
     }
   })
 

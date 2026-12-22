@@ -2,7 +2,7 @@
 
 import { hmac } from '@noble/hashes/hmac.js'
 import { sha256 } from '@noble/hashes/sha2.js'
-import { APIError, type APIErrorEntry } from './errors.js'
+import { APIError, type APIErrorConstructor, type APIErrorEntry } from './errors.js'
 
 export interface ClientCoreOptions {
   apiKey?: string
@@ -25,6 +25,8 @@ export interface RequestOptions {
   query?: Record<string, string>
   /** Decodes the parsed JSON response into the returned type. */
   decode?: (w: any) => any
+  /** The error class declared by the operation for each status code. */
+  errors?: Record<string, APIErrorConstructor>
   /**
    * When true, the operation is also available without credentials (marked
    * with an empty security requirement in the OpenAPI spec). Credentials
@@ -54,7 +56,7 @@ export class ClientCore {
   }
 
   async request<T = any>(method: string, path: string, reqOpts: RequestOptions = {}): Promise<T> {
-    const { body, query, decode, anonymous } = reqOpts
+    const { body, query, decode, errors, anonymous } = reqOpts
     const bodyStr = body === undefined ? '' : JSON.stringify(body)
     const qs = buildQueryString(query)
     const url = this.opts.endpoint + path + (qs !== '' ? `?${qs}` : '')
@@ -118,7 +120,7 @@ export class ClientCore {
     }
 
     if (resp.status >= 400 && resp.status <= 599) {
-      throw await toAPIError(resp)
+      throw await toAPIError(resp, errors)
     }
 
     const text = await resp.text()
@@ -169,8 +171,10 @@ function buildQueryString(query?: Record<string, string>): string {
   return names.map((n) => `${encodeURIComponent(n)}=${encodeURIComponent(query[n])}`).join('&')
 }
 
-// toAPIError parses an error response body into an APIError.
-async function toAPIError(resp: Response): Promise<APIError> {
+async function toAPIError(
+  resp: Response,
+  errors?: Record<string, APIErrorConstructor>,
+): Promise<APIError> {
   const raw = await resp.text()
   let parsed: any
   try {
@@ -183,18 +187,25 @@ async function toAPIError(resp: Response): Promise<APIError> {
   let title: string | undefined
   let detail: string | undefined
   let entries: APIErrorEntry[] | undefined
+  let response: unknown
 
+  const ctor = errors?.[String(resp.status)]
   if (parsed !== undefined && typeof parsed === 'object' && !Array.isArray(parsed)) {
     message = typeof parsed.message === 'string' ? parsed.message : ''
     if (message === '' && typeof parsed.error === 'string') message = parsed.error
     if (typeof parsed.title === 'string') title = parsed.title
     if (typeof parsed.detail === 'string') detail = parsed.detail
     entries = parseErrorEntries(parsed.errors)
+    // Only the status codes the operation declared get a typed body.
+    if (ctor !== undefined) response = ctor.decode(parsed)
   } else {
     message = raw
   }
 
-  return new APIError(resp.status, message, title, detail, entries)
+  if (ctor !== undefined) {
+    return new ctor(resp.status, message, title, detail, entries, response)
+  }
+  return new APIError(resp.status, message, title, detail, entries, response)
 }
 
 function parseErrorEntries(raw: unknown): APIErrorEntry[] | undefined {

@@ -48,6 +48,11 @@ function core(fetchImpl: typeof fetch): ClientCore {
   })
 }
 
+// Fake generated error class: what the generator emits for a spec error body schema.
+class FakeRateLimitedError extends APIError<{ retryAfter?: number }> {
+  static decode = (w: any) => ({ retryAfter: w.retry_after })
+}
+
 // expectAnonymousRetry checks the anonymous operations behavior with
 // configured credentials: the request is signed first, and when the API
 // rejects the credentials (401 or 403), it is retried once without the
@@ -276,14 +281,14 @@ describe('ClientCore.request', () => {
     } catch (e) {
       expect(APIError.isNotFound(e)).toBe(true)
       expect((e as APIError).status).toBe(404)
-      expect((e as APIError).message).toBe('Not Found: instance not found')
+      expect((e as APIError).message).toBe('Not Found: instance not found: more detail')
       expect((e as APIError).title).toBe('Not Found')
       expect((e as APIError).detail).toBe('more detail')
       expect((e as APIError).entries).toEqual([
         { detail: 'bad id', location: 'id' },
         { detail: 'second error', location: '' },
       ])
-      expect((e as Error).message).toBe('Not Found: instance not found')
+      expect((e as Error).message).toBe('Not Found: instance not found: more detail')
     }
   })
 
@@ -305,6 +310,85 @@ describe('ClientCore.request', () => {
     } catch (e) {
       expect(e).toBeInstanceOf(APIError)
       expect((e as Error).message).toBe('Internal Server Error: <html>boom</html>')
+    }
+  })
+
+  it('formats the message from title and detail when message is absent', async () => {
+    const c = core(
+      mockFetch(
+        404,
+        JSON.stringify({
+          type: '#/instance/not-found',
+          title: 'Not Found',
+          status: 404,
+          detail: 'no instance with id i-1',
+        }),
+        [],
+      ),
+    )
+    try {
+      await c.request('GET', '/instance/i-1')
+      expect.unreachable()
+    } catch (e) {
+      const err = e as APIError
+      expect(err.message).toBe('Not Found: no instance with id i-1')
+      expect(err.title).toBe('Not Found')
+      expect(err.detail).toBe('no instance with id i-1')
+    }
+  })
+
+  it('includes a distinct title before message and detail', async () => {
+    const c = core(
+      mockFetch(
+        500,
+        JSON.stringify({ title: 'something exploded', message: 'oops', detail: 'stack trace' }),
+        [],
+      ),
+    )
+    try {
+      await c.request('GET', '/instance')
+      expect.unreachable()
+    } catch (e) {
+      expect((e as Error).message).toBe(
+        'Internal Server Error: something exploded: oops: stack trace',
+      )
+    }
+  })
+
+  it('throws the error class declared for the status code with the decoded body', async () => {
+    const c = core(mockFetch(429, JSON.stringify({ error: 'slow down', retry_after: 30 }), []))
+    try {
+      await c.request('GET', '/live-balance', { errors: { 429: FakeRateLimitedError } })
+      expect.unreachable()
+    } catch (e) {
+      if (!(e instanceof FakeRateLimitedError)) expect.unreachable()
+      expect(e instanceof APIError).toBe(true)
+      expect(e.status).toBe(429)
+      expect(e.response).toEqual({ retryAfter: 30 })
+    }
+  })
+
+  it('throws a plain APIError for undeclared status codes', async () => {
+    const c = core(mockFetch(500, JSON.stringify({ detail: 'boom' }), []))
+    try {
+      await c.request('GET', '/live-balance', { errors: { 429: FakeRateLimitedError } })
+      expect.unreachable()
+    } catch (e) {
+      expect(e instanceof FakeRateLimitedError).toBe(false)
+      expect(e instanceof APIError).toBe(true)
+      expect((e as APIError).response).toBeUndefined()
+    }
+  })
+
+  it('keeps the declared error class when the body is not decodable', async () => {
+    const c = core(mockFetch(429, '[]', []))
+    try {
+      await c.request('GET', '/live-balance', { errors: { 429: FakeRateLimitedError } })
+      expect.unreachable()
+    } catch (e) {
+      if (!(e instanceof FakeRateLimitedError)) expect.unreachable()
+      expect(e.response).toBeUndefined()
+      expect(e.message).toBe('Too Many Requests: []')
     }
   })
 

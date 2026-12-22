@@ -18,6 +18,8 @@
 //   - $ref 200 -> the referenced type
 //   - inline object/array 200 -> generated <Op>Response type
 //   - 204 / no content -> void
+//   - $ref error bodies -> status code -> error class map passed as the
+//     `errors` request option (inline error bodies are skipped)
 
 import type { JSON, Operation, Parameter, Spec } from './model.js'
 import { resolveRef } from './model.js'
@@ -298,12 +300,17 @@ function inlineResponseType(
 function operationDoc(op: Operation, spec: Spec): string {
   const groups: string[][] = [docLines(op.description || op.summary)]
 
-  if (op.errors.length > 0) {
-    const errors: string[] = ['Errors:']
-    for (const e of op.errors) {
-      errors.push('', `**${e.code}**`, ...docLines(e.description))
+  const errors = op.errors.filter(
+    (e) => e.description !== undefined || e.schema?.$ref !== undefined,
+  )
+  if (errors.length > 0) {
+    const lines: string[] = ['Errors:']
+    for (const e of errors) {
+      lines.push('', `**${e.code}**`, ...docLines(e.description))
+      const schema = e.schema
+      if (schema?.$ref !== undefined) lines.push(`Body: \`${refName(schema.$ref)}\``)
     }
-    groups.push(errors)
+    groups.push(lines)
   }
 
   const tags: string[] = []
@@ -461,6 +468,16 @@ function renderOperation(
   const resp = responseInfo(op, typeName, registry, usedTypes, usedWireFns)
   typeCode += resp.typeCode
 
+  // $ref error bodies get a status code -> error class map; inline bodies are skipped.
+  const errorClasses: Array<[string, string]> = []
+  for (const e of op.errors) {
+    const schema = e.schema
+    if (schema?.$ref !== undefined && registry.hasWire(refName(schema.$ref))) {
+      errorClasses.push([e.code, `${refName(schema.$ref)}Error`])
+    }
+  }
+  for (const [, cls] of errorClasses) usedWireFns.add(cls)
+
   // ---- method body ---------------------------------------------------------------
   const lines: string[] = []
 
@@ -502,6 +519,9 @@ function renderOperation(
   if (bodyToWire !== null) opts.push('body')
   if (queryParams.length > 0) opts.push('query')
   if (resp.decode !== null) opts.push(`decode: ${resp.decode}`)
+  if (errorClasses.length > 0) {
+    opts.push(`errors: { ${errorClasses.map(([c, cls]) => `${c}: ${cls}`).join(', ')} }`)
+  }
   if (op.anonymous) opts.push('anonymous: true')
   const optsStr = opts.length > 0 ? `, { ${opts.join(', ')} }` : ''
   lines.push(`    return this.core.request('${op.method.toUpperCase()}', ${pathVar}${optsStr})`)

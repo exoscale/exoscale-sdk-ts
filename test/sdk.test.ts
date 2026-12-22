@@ -76,11 +76,22 @@ describe('generated operations', () => {
         JSON.stringify({ instances: [{ id: 'i-1', name: 'foo', state: 'running' }] }),
       ),
     )
-    const resp = await c.listInstances({ labels: 'web', managerType: 'instance-pool' })
+    const resp = await c.listInstances({ labels: { web: 'app' }, managerType: 'instance-pool' })
     expect(captured[0].url).toBe(
-      'https://api-ch-gva-2.exoscale.com/v2/instance?labels=web&manager-type=instance-pool',
+      'https://api-ch-gva-2.exoscale.com/v2/instance?labels%5Bweb%5D=app&manager-type=instance-pool',
     )
     expect(resp.instances?.[0]).toMatchObject({ id: 'i-1', name: 'foo', state: 'running' })
+  })
+
+  it('listSecurityGroups serializes the labels filter as deepObject params', async () => {
+    const captured: Captured[] = []
+    const c = client(
+      capture(captured, 200, JSON.stringify({ securityGroups: [{ id: 'sg-1', name: 'default' }] })),
+    )
+    await c.listSecurityGroups({ labels: { env: 'prod', team: 'sre' } })
+    expect(captured[0].url).toBe(
+      'https://api-ch-gva-2.exoscale.com/v2/security-group?labels%5Benv%5D=prod&labels%5Bteam%5D=sre',
+    )
   })
 
   it('listZones signs the request and decodes zone objects', async () => {

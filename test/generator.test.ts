@@ -134,6 +134,88 @@ describe('generator', () => {
     expect(schemas).toContain('export type Names = string[]')
     expect(schemas).toContain(`'a-1': 'https://api-a-1.exoscale.com/v2'`)
   })
+
+  // writeParamSpec writes a one-operation fixture spec with a single optional
+  // query parameter `labels` (the given schema) and returns the file paths.
+  function writeParamSpec(labelsSchema: any, overridesFile: string): string {
+    const dir = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    const specFile = join(dir, 'spec.json')
+    writeFileSync(
+      specFile,
+      JSON.stringify({
+        openapi: '3.0.0',
+        info: { title: 'test', version: '1.0.0' },
+        paths: {
+          '/things': {
+            get: {
+              operationId: 'list-things',
+              parameters: [{ in: 'query', required: false, name: 'labels', schema: labelsSchema }],
+              responses: { 200: { description: 'OK' } },
+            },
+          },
+        },
+        components: { schemas: { 'zone-name': { type: 'string', enum: ['a-1', 'b-2'] } } },
+      }),
+    )
+    writeFileSync(overridesFile, '[]')
+    return specFile
+  }
+
+  it('renders record query params as Record and serializes them as deepObject', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    const specFile = writeParamSpec(
+      { type: 'object', additionalProperties: { type: 'string', maxLength: 255 } },
+      join(dir, 'overrides.json'),
+    )
+
+    const out = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    await generate(specFile, join(dir, 'overrides.json'), out)
+    const operations = readFileSync(join(out, 'operations.ts'), 'utf8')
+    expect(operations).toContain('labels?: Record<string, string>')
+    expect(operations).toContain(
+      'for (const [k, v] of Object.entries(params?.labels ?? {})) query[`labels[${k}]`] = v',
+    )
+  })
+
+  it('silences the legacy scalar branch of oneOf record query params', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    const specFile = writeParamSpec(
+      {
+        oneOf: [
+          { type: 'string', description: 'Legacy space-separated key=value list.' },
+          { type: 'object', additionalProperties: { type: 'string' } },
+        ],
+      },
+      join(dir, 'overrides.json'),
+    )
+
+    const out = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    await generate(specFile, join(dir, 'overrides.json'), out)
+    const operations = readFileSync(join(out, 'operations.ts'), 'utf8')
+    expect(operations).toContain('labels?: Record<string, string>')
+    expect(operations).toContain(
+      'for (const [k, v] of Object.entries(params?.labels ?? {})) query[`labels[${k}]`] = v',
+    )
+    expect(operations).not.toContain('labels?: string')
+  })
+
+  it('fails on oneOf query params with multiple record branches', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    const specFile = writeParamSpec(
+      {
+        oneOf: [
+          { type: 'object', additionalProperties: { type: 'string' } },
+          { type: 'object', additionalProperties: { type: 'integer' } },
+        ],
+      },
+      join(dir, 'overrides.json'),
+    )
+
+    const out = mkdtempSync(join(tmpdir(), 'exo-gen-'))
+    await expect(generate(specFile, join(dir, 'overrides.json'), out)).rejects.toThrow(
+      /multiple record branches/,
+    )
+  })
 })
 
 describe('spec overrides', () => {

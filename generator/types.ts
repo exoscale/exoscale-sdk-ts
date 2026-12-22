@@ -204,6 +204,26 @@ export function simplePropertyExpr(schema: JSON): string {
   return simpleExpr(schema, true)
 }
 
+// recordParamExpr renders an inline record schema (a deepObject query
+// parameter) as Record<string, T>. The value must be scalar or free-form;
+// object/array/record values are not supported as parameter types.
+export function recordParamExpr(schema: JSON): string {
+  const addl = schema.additionalProperties
+  if (
+    addl === true ||
+    (typeof addl === 'object' && addl !== null && Object.keys(addl).length === 0)
+  ) {
+    return 'Record<string, unknown>'
+  }
+  if (typeof addl !== 'object' || addl === null) return 'Record<string, unknown>'
+  const t = baseType(addl)
+  if (t === 'object' || t === 'array' || t === 'record') {
+    throw new Error('record parameters with object/array/record values are not supported')
+  }
+  if (t === null) return 'Record<string, unknown>'
+  return `Record<string, ${simpleExpr(addl, false)}>`
+}
+
 // buildPropDesc computes the TS field and the wire expressions for one
 // object property. It emits nested type blocks into ctx.out as needed.
 export interface PropDesc {

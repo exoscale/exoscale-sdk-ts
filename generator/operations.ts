@@ -9,6 +9,11 @@
 //   - $ref body + params   -> referenced type & { path/query fields }
 //   - no body, has params  -> generated <Op>Request interface (params only)
 //
+// Query params whose schema is a record are deepObject filters: exposed as
+// Record<string, T> and serialized as name[<key>]=<value> pairs. For a oneOf,
+// the single record branch wins; other branches are legacy scalar encodings
+// of the same filter and are not exposed.
+//
 // Response rules:
 //   - $ref 200 -> the referenced type
 //   - inline object/array 200 -> generated <Op>Response type
@@ -19,6 +24,7 @@ import { resolveRef } from './model.js'
 import {
   baseType,
   buildPropDesc,
+  recordParamExpr,
   refName,
   renderNamedType,
   renderToWireFn,
@@ -35,7 +41,44 @@ interface ParamInfo {
   doc: string
   typeExpr: string
   queryExpr: string | null // stringification RHS for query params
+  // deepObject record params: per-value serialization RHS (v, String(v),
+  // v.toISOString()); the param is serialized as name[<key>]=<value> pairs.
+  deepObjectValue?: string
   required: boolean
+}
+
+// deepObjectSchema returns the record schema of a deepObject query parameter,
+// or null: an inline record, or — for a oneOf — its single record branch,
+// which is the canonical encoding; the other branches are legacy scalar
+// encodings of the same filter and are not exposed.
+function deepObjectSchema(op: Operation, schema: JSON): JSON | null {
+  if (schema.$ref !== undefined) return null
+  if (baseType(schema) === 'record') return schema
+  if (Array.isArray(schema.oneOf)) {
+    const records = schema.oneOf.filter((b: JSON) => baseType(b) === 'record')
+    if (records.length > 1) {
+      throw new Error(`${op.operationId}: oneOf parameter with multiple record branches`)
+    }
+    if (records.length === 1) return records[0]!
+  }
+  return null
+}
+
+// deepObjectValueExpr returns the expression that serializes one value of a
+// deepObject record query parameter, mirroring the scalar rules of queryExpr.
+function deepObjectValueExpr(valueSchema: JSON, setUsesIso: () => void): string {
+  if (valueSchema.format === 'date-time') {
+    setUsesIso()
+    return 'v.toISOString()'
+  }
+  if (
+    valueSchema.type === 'integer' ||
+    valueSchema.type === 'number' ||
+    valueSchema.type === 'boolean'
+  ) {
+    return 'String(v)'
+  }
+  return 'v'
 }
 
 interface ReqField {
@@ -112,39 +155,57 @@ function paramInfo(
   usedTypes: Set<string>,
   setUsesIso: () => void,
 ): ParamInfo {
+  const s = p.schema
+  const record = deepObjectSchema(op, s)
+
   let typeExpr: string
-  if (p.schema.$ref !== undefined) {
-    typeExpr = refName(p.schema.$ref)
+  if (s.$ref !== undefined) {
+    typeExpr = refName(s.$ref)
     usedTypes.add(typeExpr)
+  } else if (record !== null) {
+    typeExpr = recordParamExpr(record)
   } else {
-    typeExpr = simplePropertyExpr(p.schema)
+    typeExpr = simplePropertyExpr(s)
   }
 
+  let deepObjectValue: string | undefined
   let queryExpr: string | null = null
-  if (p.in === 'query') {
+  if (record !== null) {
+    if (p.in === 'path') {
+      throw new Error(`${op.operationId}: path parameter "${p.name}" cannot be a record`)
+    }
+    const valueSchema =
+      record.additionalProperties === true ? {} : (record.additionalProperties ?? {})
+    deepObjectValue = deepObjectValueExpr(valueSchema, setUsesIso)
+  } else if (p.in === 'query') {
     const name = toLowerCamel(p.name)
-    if (p.schema.$ref !== undefined) {
+    if (s.$ref !== undefined) {
       queryExpr = `String(params.${name})`
-    } else if (p.schema.format === 'date-time') {
+    } else if (s.format === 'date-time') {
       queryExpr = `isoDateTime(params.${name})`
       setUsesIso()
-    } else if (
-      p.schema.type === 'integer' ||
-      p.schema.type === 'number' ||
-      p.schema.type === 'boolean'
-    ) {
+    } else if (s.type === 'integer' || s.type === 'number' || s.type === 'boolean') {
       queryExpr = `String(params.${name})`
     } else {
       queryExpr = `params.${name}`
     }
   }
 
+  // The parameter's own description wins; otherwise fall back to the schema
+  // description (for a oneOf, the record branch's, not the wrapper's).
+  let doc = p.description
+  if (doc === undefined && s.$ref === undefined) {
+    const d = (record ?? s).description
+    doc = typeof d === 'string' ? d : undefined
+  }
+
   return {
     wireName: p.name,
     tsName: toLowerCamel(p.name),
-    doc: renderDoc(p.description),
+    doc: renderDoc(doc),
     typeExpr,
     queryExpr,
+    deepObjectValue,
     required: p.required,
   }
 }
@@ -421,6 +482,12 @@ function renderOperation(
     lines.push('    const query: Record<string, string> = {}')
     for (const q of queryParams) {
       const info = params.get(q.name)!
+      if (info.deepObjectValue !== undefined) {
+        lines.push(
+          `    for (const [k, v] of Object.entries(${prefix}${info.tsName} ?? {})) query[\`${q.name}[\${k}]\`] = ${info.deepObjectValue}`,
+        )
+        continue
+      }
       lines.push(
         `    if (${prefix}${info.tsName} !== undefined) query['${q.name}'] = ${info.queryExpr!.replace('params.', prefix)}`,
       )

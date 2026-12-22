@@ -91,7 +91,7 @@ import {
   fromWireLoadBalancerService,
   fromWireManager,
   fromWireOperation,
-  fromWireOrgConsumptionQuotaResponse,
+  fromWireOrgRateLimitResponse,
   fromWireOrganization,
   fromWirePrivateNetwork,
   fromWireQuota,
@@ -366,7 +366,7 @@ import type {
   Networking,
   NvidiaMigProfiles,
   Operation,
-  OrgConsumptionQuotaResponse,
+  OrgRateLimitResponse,
   Organization,
   PrivateNetwork,
   PrivateNetworkOptions,
@@ -3083,6 +3083,10 @@ export interface CreateSecurityGroupRequest {
    */
   description?: string
   /**
+   * Resource labels
+   */
+  labels?: Labels
+  /**
    * Security Group name
    *
    * Length 1-255
@@ -3095,6 +3099,7 @@ export function toWireCreateSecurityGroupRequest(
 ): Record<string, unknown> {
   const o: Record<string, unknown> = {}
   if (v.description !== undefined) o['description'] = v.description
+  if (v.labels !== undefined) o['labels'] = v.labels
   if (v.name !== undefined) o['name'] = v.name
   return o
 }
@@ -5317,7 +5322,10 @@ export function fromWireListInstanceTypesResponse(w: any): ListInstanceTypesResp
 
 export interface ListInstancesRequest {
   ipAddress?: string
-  labels?: string
+  /**
+   * Filter sent as `labels[<key>]=<value>` query parameters (e.g. `labels[env]=prod`).
+   */
+  labels?: Record<string, string>
   managerID?: string
   managerType?: 'instance-pool'
 }
@@ -5515,6 +5523,10 @@ export function fromWireListRoutesResponse(w: any): ListRoutesResponse {
 }
 
 export interface ListSecurityGroupsRequest {
+  /**
+   * Labels to filter on, sent as deepObject `labels[<key>]=<value>` query parameters (e.g. `labels[env]=prod`); each key and value is at most 255 characters
+   */
+  labels?: Record<string, string>
   visibility?: 'private' | 'public'
 }
 export interface ListSecurityGroupsResponse {
@@ -8077,6 +8089,10 @@ export interface UpdateSecurityGroupRequest {
    */
   description?: string
   /**
+   * Resource labels
+   */
+  labels?: Labels
+  /**
    * Security Group name
    *
    * Length 1-255
@@ -8089,6 +8105,7 @@ export function toWireUpdateSecurityGroupRequest(
 ): Record<string, unknown> {
   const o: Record<string, unknown> = {}
   if (v.description !== undefined) o['description'] = v.description
+  if (v.labels !== undefined) o['labels'] = v.labels
   if (v.name !== undefined) o['name'] = v.name
   return o
 }
@@ -11228,7 +11245,7 @@ export abstract class GeneratedExoscaleClient {
   }
 
   /**
-   * Get per-org Unit Of Measurement (UOM) consumption quota (UOM/min). Null means unlimited. UOM represents weighted units across different AI workloads (e.g., tokens for LLMs, minutes for TTS, pages for OCR).
+   * Organization rate limit multiplier. Set to 1 to use model defaults.
    *
    * Errors:
    *
@@ -11237,8 +11254,8 @@ export abstract class GeneratedExoscaleClient {
    *
    * @see https://www.exoscale.com/ai-cloud-infrastructure/managed-inference/ Read more
    */
-  getUserOrgConsumptionQuota(): Promise<OrgConsumptionQuotaResponse> {
-    return this.core.request('GET', '/ai/quota', { decode: fromWireOrgConsumptionQuotaResponse })
+  getUserOrgRateLimit(): Promise<OrgRateLimitResponse> {
+    return this.core.request('GET', '/ai/rate-limit', { decode: fromWireOrgRateLimitResponse })
   }
 
   /**
@@ -11547,7 +11564,7 @@ export abstract class GeneratedExoscaleClient {
   listInstances(params?: ListInstancesRequest): Promise<ListInstancesResponse> {
     const query: Record<string, string> = {}
     if (params?.ipAddress !== undefined) query['ip-address'] = params?.ipAddress
-    if (params?.labels !== undefined) query['labels'] = params?.labels
+    for (const [k, v] of Object.entries(params?.labels ?? {})) query[`labels[${k}]`] = v
     if (params?.managerID !== undefined) query['manager-id'] = params?.managerID
     if (params?.managerType !== undefined) query['manager-type'] = params?.managerType
     return this.core.request('GET', '/instance', { query, decode: fromWireListInstancesResponse })
@@ -11658,6 +11675,7 @@ export abstract class GeneratedExoscaleClient {
    */
   listSecurityGroups(params?: ListSecurityGroupsRequest): Promise<ListSecurityGroupsResponse> {
     const query: Record<string, string> = {}
+    for (const [k, v] of Object.entries(params?.labels ?? {})) query[`labels[${k}]`] = v
     if (params?.visibility !== undefined) query['visibility'] = params?.visibility
     return this.core.request('GET', '/security-group', {
       query,
